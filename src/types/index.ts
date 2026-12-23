@@ -1,0 +1,238 @@
+// Domain models for Climate-Smart Design Toolkit
+// All simulated results are clearly labelled as demonstration data
+
+export type ProjectStatus =
+  | 'draft'
+  | 'uploading'
+  | 'processing'
+  | 'ready'
+  | 'analysing'
+  | 'analysed'
+  | 'archived'
+
+export type AnalysisMode = 'overall' | 'heat' | 'solar' | 'ventilation' | 'cooling'
+
+export type Severity = 'low' | 'medium' | 'high' | 'critical'
+
+export type RecommendationStatus = 'pending' | 'reviewed' | 'resolved' | 'dismissed'
+
+export type Category = 'solar' | 'heat' | 'ventilation' | 'materials' | 'orientation' | 'shading'
+
+export type Orientation = 'north' | 'south' | 'east' | 'west' | 'roof' | 'horizontal'
+
+export type ExposureLevel = 'low' | 'moderate' | 'high' | 'extreme'
+
+export interface Location {
+  country: string
+  state: string
+  city: string
+  address: string
+}
+
+export interface BuildingInfo {
+  buildingType: string
+  floors: number
+  floorArea: number
+  height: number
+  length: number
+  width: number
+  orientation: number
+  northDirection: number
+  rooms: number
+  occupancyType: string
+}
+
+export interface Materials {
+  externalWall: string
+  wallThickness: number
+  roof: string
+  roofFinish: string
+  ceiling: string
+  windowGlass: string
+  windowFrame: string
+  floor: string
+  insulation: string
+}
+
+export interface Openings {
+  windowToWallRatio: number
+  windowSizes: string
+  windowPositions: string
+  windowOrientation: number
+  numberOfOpenings: number
+  externalShading: boolean
+  roofOverhang: number
+  louvers: boolean
+  shadingType: string
+}
+
+export interface Project {
+  id: string
+  name: string
+  description: string
+  buildingType: string
+  location: Location
+  buildingInfo: BuildingInfo
+  materials: Materials
+  openings: Openings
+  modelId?: string
+  modelUrl?: string
+  analysisStatus: ProjectStatus
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SurfaceHeat {
+  id: string
+  name: string
+  orientation: Orientation
+  temperature: number
+  exposureLevel: ExposureLevel
+  contributingFactor: string
+  suggestedImprovement: string
+}
+
+export interface HeatResult {
+  surfaces: SurfaceHeat[]
+  minTemperature: number
+  maxTemperature: number
+  averageTemperature: number
+}
+
+export interface SolarResult {
+  dailyExposure: number
+  morningExposure: number
+  afternoonExposure: number
+  eveningExposure: number
+  sunPosition: { azimuth: number; altitude: number }
+  shadowLength: number
+  facadeExposure: Record<string, number>
+}
+
+export interface AirflowPath {
+  id: string
+  start: { x: number; y: number; z: number }
+  end: { x: number; y: number; z: number }
+  speed: number
+}
+
+export interface VentilationMarker {
+  id: string
+  position: { x: number; y: number; z: number }
+  type: 'inlet' | 'outlet'
+  room: string
+}
+
+export interface VentilationResult {
+  airflowPaths: AirflowPath[]
+  inletMarkers: VentilationMarker[]
+  outletMarkers: VentilationMarker[]
+  crossVentilationOpportunities: string[]
+  poorlyVentilatedSpaces: string[]
+  averageAirflowSpeed: number
+  windowRecommendations: string[]
+}
+
+export interface CoolingResult {
+  monthlyDemand: number[]
+  annualDemand: number
+  estimatedCost: number
+  electricityTariff: number
+  comfortScore: number
+  improvedDesign: {
+    annualDemand: number
+    estimatedCost: number
+    savings: number
+  }
+}
+
+export interface AnalysisProgress {
+  stage: AnalysisStage
+  stageIndex: number
+  totalStages: number
+  percent: number
+  message: string
+}
+
+export type AnalysisStage =
+  | 'Reading building geometry'
+  | 'Loading location climate data'
+  | 'Analysing solar exposure'
+  | 'Estimating heat gain'
+  | 'Assessing ventilation opportunities'
+  | 'Estimating cooling demand'
+  | 'Generating recommendations'
+
+export interface AnalysisResult {
+  projectId: string
+  mode: AnalysisMode
+  heat?: HeatResult
+  solar?: SolarResult
+  ventilation?: VentilationResult
+  cooling?: CoolingResult
+  generatedAt: string
+  simulated: boolean // always true in prototype
+}
+
+export interface Recommendation {
+  id: string
+  projectId: string
+  title: string
+  problem: string
+  severity: Severity
+  category: Category
+  affectedComponent: string
+  affectedSurfaceId?: string
+  analysisEvidence: string
+  suggestedSolution: string
+  expectedBenefit: string
+  priority: number
+  status: RecommendationStatus
+  createdAt: string
+}
+
+export interface UploadedModel {
+  id: string
+  name: string
+  format: string
+  size: number
+  url: string
+  status: 'uploading' | 'processing' | 'processed' | 'error'
+  dimensions?: { width: number; depth: number; height: number }
+  floorCount?: number
+  detectedSurfaces?: number
+  detectedOpenings?: number
+  processedAt?: string
+}
+
+export interface Report {
+  id: string
+  projectId: string
+  title: string
+  generatedAt: string
+  downloadUrl?: string
+}
+
+export interface Settings {
+  userProfile: {
+    name: string
+    email: string
+    role: string
+    organisation: string
+  }
+  defaultLocation: Location
+  units: 'metric' | 'imperial'
+  electricityTariff: number // NGN/kWh
+  notifications: {
+    email: boolean
+    push: boolean
+  }
+}
+
+export interface Activity {
+  id: string
+  projectId?: string
+  type: 'project_created' | 'model_uploaded' | 'analysis_completed' | 'report_generated' | 'project_modified'
+  description: string
+  timestamp: string
+}

@@ -1,0 +1,265 @@
+# Development Plan
+# Climate-Smart Design Toolkit
+
+**Version:** 1.0  
+**Status:** Phase 0 — Planning  
+**Stack:** React 18 + TypeScript + Vite + Tailwind CSS + Three.js / React Three Fiber + React Router + React Hook Form + Zod + jspdf + Lucide React + localStorage persistence
+
+---
+
+## Development Phases
+
+Each phase must be: implemented → tested → linted → built → committed → pushed → DEVELOPMENT_PLAN.md updated before starting the next phase.
+
+---
+
+### PHASE 0: Repository inspection and planning (CURRENT)
+
+**Tasks:**
+- [x] Inspect repository (empty — no existing stack)
+- [x] Select technology stack (React + TypeScript + Vite + Tailwind + Three.js/R3F)
+- [x] Create PRD.md
+- [x] Create DEVELOPMENT_PLAN.md
+- [x] Create ARCHITECTURE.md
+- [x] Create README.md
+- [x] Scaffold initial project structure (package.json, vite config, tsconfig, tailwind config, folder structure)
+
+**Acceptance Criteria:**
+- PRD.md describes complete product, user journeys, functional/non-functional requirements, page requirements, MVP scope
+- DEVELOPMENT_PLAN.md contains all phases, features, acceptance criteria
+- ARCHITECTURE.md documents stack, folder structure, data flow, integration points
+- Project scaffold compiles (or is ready to compile once dependencies installed)
+
+**Commit:** `feat: establish climate toolkit application foundation`
+
+---
+
+### PHASE 1: Application foundation and design system
+
+**Tasks:**
+- [ ] Application layout (sidebar, header, main content area)
+- [ ] Collapsible sidebar with all navigation items
+- [ ] Top navigation (breadcrumb, search, notifications, user profile)
+- [ ] Design tokens (deep navy, charcoal, white/light neutral, spacing, typography, shadows, borders)
+- [ ] Typography system
+- [ ] Reusable UI components (Button, Card, Badge, Table, Modal, Dialog, Tabs, Input, Select, Badge, Avatar, Spinner, Skeleton)
+- [ ] Responsive structure (desktop/tablet/mobile)
+- [ ] Routing setup (React Router) for all 11 pages
+- [ ] Dashboard foundation (shell + stats cards)
+
+**Acceptance Criteria:**
+- All navigation routes resolve without errors
+- Sidebar collapses/expands
+- Responsive on desktop, tablet, mobile
+- No console errors
+- Design tokens applied consistently
+
+**Commit:** `feat: implement application foundation and design system`
+
+---
+
+### PHASE 2: Project management
+
+**Tasks:**
+- [ ] Dashboard page (stats, recent projects, quick actions, sample building visual)
+- [ ] Projects page (grid/list views, search, filter by status/location, sort)
+- [ ] New Project wizard (5 steps with validation)
+- [ ] Project details page (7 tabs)
+- [ ] Project editing
+- [ ] Sample project data seeding (3 projects)
+- [ ] Persistence layer (localStorage)
+- [ ] Project CRUD (create, edit, duplicate, archive, delete with confirmation)
+
+**Acceptance Criteria:**
+- Dashboard loads with realistic demo data
+- Project wizard completes all 5 steps with validation
+- Projects persist on page refresh
+- Delete shows confirmation dialog
+- All project actions work
+
+**Commit:** `feat: implement project management and dashboard`
+
+---
+
+### PHASE 3: Building model management
+
+**Tasks:**
+- [ ] Building model upload page (drag/drop, browse, validation)
+- [ ] Supported format labels (IFC, OBJ, GLB, GLTF, FBX, SKP, RVT)
+- [ ] Demonstration import for unsupported formats
+- [ ] Upload progress, file info, success/error states
+- [ ] Remove/replace uploaded model
+- [ ] Sample building models (GLB/GLTF)
+- [ ] Interactive 3D viewer (Three.js / React Three Fiber)
+- [ ] Model processing simulation (8 staged progress steps)
+- [ ] Post-processing display (dimensions, floor count, surfaces, openings, status)
+- [ ] Manual correction of auto-detected info
+
+**Acceptance Criteria:**
+- 3D model displays and is rotatable/zoomable/pannable
+- Processing simulation runs through all 8 stages
+- Sample models available
+- Unsupported formats clearly labelled as demonstration
+
+**Commit:** `feat: implement building model upload and 3D viewer`
+
+---
+
+### PHASE 4: Climate analysis workspace
+
+**Tasks:**
+- [ ] Climate analysis page shell with large 3D viewer
+- [ ] Analysis mode selectors (Overall, Heat, Solar, Ventilation, Cooling)
+- [ ] Heat map visualisation (blue-to-red scale, non-uniform surfaces, legend, min/max/avg)
+- [ ] Surface inspection side panel
+- [ ] Solar radiation visualisation (intensity legend, time-of-day controls, sun position, shadows)
+- [ ] Natural ventilation visualisation (animated particles/arrows, inlet/outlet markers, cross-ventilation)
+- [ ] Cooling energy charts (monthly energy, tariff in NGN/kWh, current vs improved)
+- [ ] Run Analysis workflow (validation, confirmation, progress, stages, completion, results)
+- [ ] Deterministic mock analysis service (isolated from UI)
+
+**Acceptance Criteria:**
+- Heat map shows blue/cyan/green/yellow/orange/red surfaces
+- Solar visualisation updates when time of day changes
+- Ventilation shows animated airflow
+- Cooling energy charts render
+- Analysis progress simulates all 7 stages
+- Results deterministic for same config
+
+**Commit:** `feat: implement climate analysis workspace`
+
+---
+
+### PHASE 5: Recommendation engine
+
+**Tasks:**
+- [ ] Design Recommendations page
+- [ ] Contextual recommendations from simulated analysis
+- [ ] Recommendation card (title, problem, severity, component, evidence, solution, benefit, priority, status)
+- [ ] Actions: mark reviewed, mark resolved, dismiss
+- [ ] Filters: by severity, by category
+- [ ] Click to highlight affected surface in 3D viewer
+- [ ] Overall building performance summary
+- [ ] Deterministic rules engine
+
+**Acceptance Criteria:**
+- Recommendations are contextual (not random)
+- Clicking highlights surface in 3D
+- Filters work
+- Status actions persist
+
+**Commit:** `feat: implement design recommendation engine`
+
+---
+
+### PHASE 6: Project comparison
+
+**Tasks:**
+- [ ] Compare Designs page
+- [ ] Select Design A and Design B configurations
+- [ ] Comparison metrics: solar exposure, heat gain, ventilation, cooling energy, cooling costs
+- [ ] Comparison charts
+- [ ] Performance indicators
+- [ ] Improvement percentages
+- [ ] Professional summary (which design performs better)
+
+**Acceptance Criteria:**
+- At least two designs comparable
+- Charts render correctly
+- Improvement percentages calculated
+- Summary states winner clearly
+
+**Commit:** `feat: implement project comparison`
+
+---
+
+### PHASE 7: Reports and project history
+
+**Tasks:**
+- [ ] Report Generation page
+- [ ] PDF report generation (real downloadable file via jspdf)
+- [ ] Report contents: overview, location, building info, materials, orientation, model preview, heat, solar, ventilation, cooling, recommendations, comparison, summary, limitations
+- [ ] Download PDF, view report, generate new report, view report history
+- [ ] Project History page (activity log, filters, search)
+- [ ] Report history listing
+
+**Acceptance Criteria:**
+- PDF downloads as real file
+- Report contains all required sections
+- Report history persists
+- Project history shows activities
+
+**Commit:** `feat: implement report generation and project history`
+
+---
+
+### PHASE 8: Settings and final integration
+
+**Tasks:**
+- [ ] Settings pages (profile, organisation, default location, units, electricity tariff, notifications)
+- [ ] Working forms with validation
+- [ ] Complete workflow integration (all pages connected)
+- [ ] Responsive improvements
+- [ ] Error handling (error boundaries, fallback UI)
+- [ ] Loading states (skeletons, spinners)
+- [ ] Empty states (meaningful, with actions)
+
+**Acceptance Criteria:**
+- All settings forms save and persist
+- No unhandled errors visible
+- Loading states on all async actions
+- Empty states meaningful on all pages
+
+**Commit:** `feat: implement settings and final integration`
+
+---
+
+### PHASE 9: Final QA and documentation
+
+**Tasks:**
+- [ ] Full application walkthrough (all 11 pages)
+- [ ] Test every button and form
+- [ ] Test upload workflows
+- [ ] Test 3D viewer
+- [ ] Test analysis workflows
+- [ ] Test recommendation interactions
+- [ ] Test PDF downloads
+- [ ] Test persistence after refresh
+- [ ] Run production build
+- [ ] Fix all critical issues
+- [ ] Update README and documentation
+
+**Acceptance Criteria:**
+- Stakeholder can complete full demonstration workflow (23 steps) without errors
+- Production build succeeds
+- No console errors
+- Documentation complete
+
+**Commit:** `feat: final QA and documentation`
+
+---
+
+## Git Workflow Rules
+
+- After every completed phase: test → lint → build → commit → push → update DEVELOPMENT_PLAN.md
+- Descriptive commit messages (conventional commits)
+- Never force-push, never overwrite remote history
+- If push fails: preserve local commit, report blocker, resolve before next phase
+
+## Technology Stack Summary
+
+| Layer | Technology |
+|-------|-----------|
+| Framework | React 18 |
+| Language | TypeScript |
+| Build Tool | Vite |
+| Styling | Tailwind CSS |
+| Routing | React Router v6 |
+| 3D Viewer | Three.js + @react-three/fiber + @react-three/drei |
+| Forms | React Hook Form + Zod |
+| Charts | Recharts (or Chart.js) |
+| Icons | Lucide React |
+| PDF | jspdf + html2canvas |
+| Persistence | localStorage (prototype; replaceable with backend) |
+| State | React Context / Zustand |
+| Notifications | Sonner (or react-hot-toast) |

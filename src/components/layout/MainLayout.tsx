@@ -1,0 +1,145 @@
+import { TopNav } from '@/components/layout/TopNav'
+import { Routes, Route, useLocation, useNavigate } from 'react-router-dom'
+import { useUI } from '@/contexts/UIContext'
+import {
+  Dashboard,
+  Projects,
+  NewProject,
+  BuildingUpload,
+  ProjectDetails,
+  ClimateAnalysis,
+  Recommendations,
+  CompareDesigns,
+  ReportGeneration,
+  ProjectHistory,
+  Settings,
+} from '@/pages'
+import { useProject } from '@/contexts/ProjectContext'
+import { Building2, BarChart3, Leaf, Sun, Plus, FileText, History, Settings as SettingsIcon } from 'lucide-react'
+
+const UploadIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+)
+
+const pageIcons: Record<string, React.ElementType> = {
+  Dashboard: BarChart3,
+  Projects: Building2,
+  NewProject: Plus,
+  BuildingUpload: UploadIcon,
+  ProjectDetails: Building2,
+  ClimateAnalysis: Sun,
+  Recommendations: Leaf,
+  CompareDesigns: BarChart3,
+  ReportGeneration: FileText,
+  ProjectHistory: History,
+  Settings: SettingsIcon,
+}
+
+export default function MainLayout() {
+  const { sidebarCollapsed, toggleSidebar } = useUI()
+  const { setActiveProject } = useProject()
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path + '/')
+
+  const navItems = [
+    { key: 'Dashboard', label: 'Overview', href: '/', icon: pageIcons.Dashboard },
+    { key: 'Projects', label: 'Projects', href: '/projects', icon: pageIcons.Projects },
+    { key: 'NewProject', label: 'New Project', href: '/new-project', icon: pageIcons.NewProject },
+    { key: 'BuildingUpload', label: 'Building Models', href: '/building-upload', icon: pageIcons.BuildingUpload },
+    { key: 'ClimateAnalysis', label: 'Climate Analysis', href: '/climate-analysis', icon: pageIcons.ClimateAnalysis },
+    { key: 'Recommendations', label: 'Design Recommendations', href: '/recommendations', icon: pageIcons.Recommendations },
+    { key: 'CompareDesigns', label: 'Compare Designs', href: '/compare', icon: pageIcons.CompareDesigns },
+    { key: 'ReportGeneration', label: 'Reports', href: '/reports', icon: pageIcons.ReportGeneration },
+    { key: 'ProjectHistory', label: 'Project History', href: '/history', icon: pageIcons.ProjectHistory },
+    { key: 'Settings', label: 'Settings', href: '/settings', icon: pageIcons.Settings },
+  ]
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-neutral-50">
+      {/* Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-20 transition-all duration-300 ${
+          sidebarCollapsed ? 'w-16' : 'w-64'
+        } border-r border-neutral-200 bg-white shadow-sm`}
+      >
+        <div className="flex h-16 items-center gap-3 px-4 border-b border-neutral-200">
+          {!sidebarCollapsed && (
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded bg-navy-900 flex items-center justify-center text-white">
+                <Building2 className="w-5 h-5" />
+              </div>
+              <span className="font-semibold text-navy-900 tracking-tight">Climate<span className="text-navy-900/80">Smart</span></span>
+            </div>
+          )}
+          <button
+            onClick={toggleSidebar}
+            className="ml-auto p-2 rounded hover:bg-neutral-100 text-neutral-600"
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {sidebarCollapsed ? (
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 5h14m0 0l-7 7m7-7-7-7"/></svg>
+            ) : (
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 35H4m20 0h-4M4 35h4"/></svg>
+            )}
+          </button>
+        </div>
+
+        <nav className="flex-1 py-4 overflow-y-auto">
+          {navItems.map((item) => {
+            const active = isActive(item.href)
+            return (
+              <button
+                key={item.key}
+                onClick={() => {
+                  navigate(item.href)
+                  if (item.key === 'Projects') setActiveProject(null)
+                }}
+                className={`flex w-full items-center gap-3 px-4 py-2.5 text-sm font-medium transition-colors ${
+                  active
+                    ? 'bg-navy-50 text-navy-900 border-r-2 border-navy-900'
+                    : 'text-neutral-600 hover:bg-neutral-100 hover:text-navy-900'
+                } ${sidebarCollapsed ? 'justify-center px-2' : ''}`}
+                aria-pressed={active}
+              >
+                {!sidebarCollapsed && <item.icon className="w-5 h-5" />}
+                {!sidebarCollapsed && item.label}
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-neutral-200">
+          <button
+            onClick={() => navigate('/new-project')}
+            className="flex w-full items-center gap-3 px-4 py-3 text-sm font-medium bg-navy-900 text-white rounded-lg hover:bg-navy-800 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span className={sidebarCollapsed ? 'hidden' : 'block'}>New Project</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main content */}
+      <div className={`flex-1 flex flex-col overflow-hidden ${sidebarCollapsed ? 'pl-16' : 'pl-64'}`}>
+        <TopNav />
+        <main className="flex-1 overflow-y-auto p-6">
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/projects" element={<Projects />} />
+            <Route path="/projects/:id" element={<ProjectDetails />} />
+            <Route path="/new-project" element={<NewProject />} />
+            <Route path="/building-upload" element={<BuildingUpload />} />
+            <Route path="/climate-analysis" element={<ClimateAnalysis />} />
+            <Route path="/recommendations" element={<Recommendations />} />
+            <Route path="/compare" element={<CompareDesigns />} />
+            <Route path="/reports" element={<ReportGeneration />} />
+            <Route path="/history" element={<ProjectHistory />} />
+            <Route path="/settings" element={<Settings />} />
+          </Routes>
+        </main>
+      </div>
+    </div>
+  )
+}
