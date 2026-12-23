@@ -3,6 +3,7 @@ import { useProject } from '@/contexts/ProjectContext'
 import { Button } from '@/components/common/Button'
 import { Card, Badge } from '@/components/common'
 import { ChevronLeft, Upload, File, Trash2, Eye } from 'lucide-react'
+import { BuildingViewer } from '@/components/models/BuildingViewer'
 
 function generateId() {
   return 'model-' + Math.random().toString(36).slice(2, 11)
@@ -216,6 +217,33 @@ export default function BuildingUpload() {
         <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
           {error}
         </div>
+      )}
+
+      {status === 'processed' && models.length > 0 && (
+        <Card>
+          <div className="p-5">
+            <h3 className="text-sm font-semibold text-navy-900 mb-4">3D Model Preview</h3>
+            <p className="text-xs text-neutral-500 mb-4">
+              Interactive view of your uploaded building. Rotate • Zoom • Pan • Click to inspect surfaces.
+            </p>
+            <BuildingViewer
+              mode="overall"
+              building={{ buildingType: 'Residential', floors: 2, floorArea: 320, height: 7.5, length: 14, width: 10, orientation: 180, northDirection: 0, rooms: 6, occupancyType: 'Single Family' }}
+              materials={{ externalWall: 'reinforced-concrete', wallThickness: 200, roof: 'metal-aluminium', roofFinish: 'white-reflective', ceiling: 'plasterboard', windowGlass: 'double-low-e', windowFrame: 'aluminium', floor: 'ceramic-tiles', insulation: 'rockwool' }}
+              openings={{ windowToWallRatio: 0.3, windowSizes: '1.2m x 1.2m', windowPositions: 'All facades', windowOrientation: 180, numberOfOpenings: 12, externalShading: true, roofOverhang: 0.9, louvers: true, shadingType: 'fixed-horizontal' }}
+            />
+            <div className="mt-4 grid grid-cols-2 gap-4">
+              <div className="bg-neutral-50 p-3 rounded border border-neutral-200">
+                <p className="text-[10px] font-semibold text-neutral-500 uppercase">Detected Surfaces</p>
+                <p className="text-sm text-navy-900">18</p>
+              </div>
+              <div className="bg-neutral-50 p-3 rounded border border-neutral-200">
+                <p className="text-[10px] font-semibold text-neutral-500 uppercase">Detected Openings</p>
+                <p className="text-sm text-navy-900">12</p>
+              </div>
+            </div>
+          </div>
+        </Card>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

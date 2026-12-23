@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAnalysis } from '@/contexts/AnalysisContext'
 import type { AnalysisProgress } from '@/types'
 import { Card, Badge } from '@/components/common'
+import { CardHeader, CardTitle, CardDescription, CardContent } from '@/components/common/Card'
 import { Button } from '@/components/common/Button'
 import {
   ChevronLeft,
@@ -11,20 +12,89 @@ import {
   Snowflake,
   Play,
   Eye,
+  User,
 } from 'lucide-react'
+import { BuildingViewer } from '@/components/models/BuildingViewer'
 
-const MODES = [
+const MODES: { key: 'overall' | 'heat' | 'solar' | 'ventilation' | 'cooling'; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: 'overall', label: 'Overall View', icon: Eye },
   { key: 'heat', label: 'Heat Analysis', icon: Thermometer },
   { key: 'solar', label: 'Solar Radiation', icon: Sun },
   { key: 'ventilation', label: 'Natural Ventilation', icon: Wind },
   { key: 'cooling', label: 'Cooling Energy', icon: Snowflake },
-] as const
+]
+
+const SIM_LABEL = 'Simulated — Demonstration Data'
+
+// Deterministic surface data for the demo building
+const SURFACE_DATA: Record<string, { temperature: number; exposure: string; factor: string; improvement: string }> = {
+  'wall-west-f0': {
+    temperature: 42.8,
+    exposure: 'extreme',
+    factor: 'Intense afternoon solar radiation on unshaded west facade',
+    improvement: 'Install external vertical shading fins or adjustable louvers',
+  },
+  'wall-west-f1': {
+    temperature: 43.5,
+    exposure: 'extreme',
+    factor: 'Upper west wall receives direct afternoon sun all year',
+    improvement: 'Add deep roof overhang or external shading to upper floor',
+  },
+  'wall-east-f0': {
+    temperature: 34.2,
+    exposure: 'high',
+    factor: 'Morning sun exposure heats the east facade early',
+    improvement: 'Vertical shading fins on east-facing windows',
+  },
+  'wall-east-f1': {
+    temperature: 35.0,
+    exposure: 'high',
+    factor: 'Upper east wall morning solar gain',
+    improvement: 'External shading or reflective finish',
+  },
+  'wall-south-f0': {
+    temperature: 30.1,
+    exposure: 'moderate',
+    factor: 'Moderate midday solar exposure on south facade',
+    improvement: 'Light-coloured wall finish to reflect solar gain',
+  },
+  'wall-south-f1': {
+    temperature: 30.8,
+    exposure: 'moderate',
+    factor: 'Midday sun on upper south wall',
+    improvement: 'Consider overhang shading for upper floor',
+  },
+  'wall-north-f0': {
+    temperature: 21.5,
+    exposure: 'low',
+    factor: 'Shaded from direct sun; indirect daylight only',
+    improvement: 'Maintain existing shading; light finish',
+  },
+  'wall-north-f1': {
+    temperature: 22.0,
+    exposure: 'low',
+    factor: 'North wall receives minimal direct solar radiation',
+    improvement: 'No intervention needed',
+  },
+  'roof-surface': {
+    temperature: 41.5,
+    exposure: 'extreme',
+    factor: 'All-day direct solar exposure on roof surface',
+    improvement: 'High-reflectance roof finish + roof insulation + ventilated assembly',
+  },
+  'ground-slab': {
+    temperature: 26.0,
+    exposure: 'low',
+    factor: 'Ground-coupled slab remains relatively cool',
+    improvement: 'No intervention needed',
+  },
+}
 
 export default function ClimateAnalysis() {
   const { analysisResult, isAnalysing, progress, runAnalysis, clearAnalysis } = useAnalysis()
   const [mode, setMode] = useState<'overall' | 'heat' | 'solar' | 'ventilation' | 'cooling'>('overall')
   const [timeOfDay, setTimeOfDay] = useState<'morning' | 'afternoon' | 'evening'>('afternoon')
+  const [selectedSurfaceId, setSelectedSurfaceId] = useState<string | null>(null)
 
   const handleRunAnalysis = () => {
     if (window.confirm('Run simulated climate analysis on this project?')) {
@@ -33,6 +103,22 @@ export default function ClimateAnalysis() {
       })
     }
   }
+
+  const surfaceNameMap: Record<string, string> = {
+    'wall-west-f0': 'West-Facing Wall (Ground Floor)',
+    'wall-west-f1': 'West-Facing Wall (First Floor)',
+    'wall-east-f0': 'East-Facing Wall (Ground Floor)',
+    'wall-east-f1': 'East-Facing Wall (First Floor)',
+    'wall-south-f0': 'South-Facing Wall (Ground Floor)',
+    'wall-south-f1': 'South-Facing Wall (First Floor)',
+    'wall-north-f0': 'North-Facing Wall (Ground Floor)',
+    'wall-north-f1': 'North-Facing Wall (First Floor)',
+    'roof-surface': 'Exposed Roof Surface',
+    'ground-slab': 'Ground Slab',
+  }
+
+  const selectedData = selectedSurfaceId ? SURFACE_DATA[selectedSurfaceId] : null
+  const selectedName = selectedSurfaceId ? surfaceNameMap[selectedSurfaceId] : null
 
   return (
     <div className="space-y-6">
@@ -99,10 +185,7 @@ export default function ClimateAnalysis() {
                   : 'bg-white border border-neutral-200 text-neutral-600 hover:bg-neutral-50'
               }`}
             >
-              {(() => {
-                const Icon = m.icon as React.ComponentType<{ className?: string }>
-                return <Icon className="w-4 h-4" />
-              })()}
+              <m.icon className="w-4 h-4" />
               {m.label}
             </button>
           )
@@ -114,37 +197,74 @@ export default function ClimateAnalysis() {
         {/* 3D Viewer */}
         <div className="flex-1 lg:w-3/4">
           <Card padding="none">
-            <div className="h-[500px] bg-neutral-100 rounded-t-lg relative overflow-hidden border-b border-neutral-200">
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="text-center">
-                  <div className="w-24 h-24 rounded-full bg-navy-900/10 flex items-center justify-center mx-auto mb-3">
-                    <Cube3D className="w-10 h-10 text-navy-600 animate-spin" />
-                  </div>
-                  <h3 className="text-sm font-medium text-navy-900">Interactive 3D Building Viewer</h3>
-                  <p className="text-xs text-neutral-500">Rotate • Zoom • Pan • Inspect</p>
-                </div>
-              </div>
-              {/* Mode overlay hints */}
-              <div className="absolute top-4 left-4">
-                <Badge variant={mode === 'heat' ? 'danger' : 'neutral'} className="text-xs">
-                  {mode.toUpperCase()} MODE
-                </Badge>
-              </div>
-              <div className="absolute bottom-4 right-4 text-[10px] text-neutral-400 bg-black/40 px-2 py-1 rounded">
-                {SIM_LABEL}
-              </div>
-            </div>
-            <div className="p-4">
-              <p className="text-sm text-neutral-500">
-                Upload a building model to view it in 3D. Use the mode selector above to
-                switch between heat, solar, ventilation, and cooling visualisations.
-              </p>
-            </div>
+            <BuildingViewer
+              mode={mode}
+              surfaceData={SURFACE_DATA}
+              onSurfaceSelect={(id) => {
+                setSelectedSurfaceId(id)
+              }}
+            />
           </Card>
         </div>
 
-        {/* Results panel */}
+        {/* Results / inspection panel */}
         <div className="lg:w-1/4 flex flex-col gap-4">
+          {selectedData && selectedName ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <User className="w-4 h-4" /> Surface Inspection
+                </CardTitle>
+                <CardDescription>Click a surface on the 3D model to inspect.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  <div>
+                    <p className="text-xs font-semibold text-neutral-500 uppercase">Surface</p>
+                    <p className="text-sm font-medium text-navy-900">{selectedName}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs font-semibold text-neutral-500 uppercase">Simulated Temperature</p>
+                    <span className={`text-lg font-bold ${selectedData.exposure === 'extreme' ? 'text-red-600' : selectedData.exposure === 'high' ? 'text-orange-600' : selectedData.exposure === 'moderate' ? 'text-amber-600' : 'text-green-600'}`}>
+                      {selectedData.temperature.toFixed(1)}°C
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-neutral-500 uppercase">Exposure Level</p>
+                    <Badge
+                      variant={
+                        selectedData.exposure === 'extreme' || selectedData.exposure === 'high'
+                          ? 'danger'
+                          : selectedData.exposure === 'moderate'
+                            ? 'warning'
+                            : 'info'
+                      }
+                    >
+                      {selectedData.exposure}
+                    </Badge>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-neutral-500 uppercase">Main Contributing Factor</p>
+                    <p className="text-sm text-neutral-700">{selectedData.factor}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-neutral-500 uppercase">Suggested Improvement</p>
+                    <p className="text-sm text-neutral-700">{selectedData.improvement}</p>
+                  </div>
+                </div>
+                <p className="mt-3 text-[10px] text-neutral-500">
+                  {SIM_LABEL}
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <div className="p-4 text-center">
+                <p className="text-sm text-neutral-500">Click a surface on the 3D model to inspect its simulated temperature.</p>
+              </div>
+            </Card>
+          )}
+
           {mode === 'heat' && (
             <Card>
               <div className="p-4">
@@ -152,11 +272,11 @@ export default function ClimateAnalysis() {
                 <div className="space-y-3">
                   <div className="flex justify-between text-xs">
                     <span className="text-neutral-500">Min Temperature</span>
-                    <span className="font-medium text-navy-900">19.2°C</span>
+                    <span className="font-medium text-navy-900">21.5°C</span>
                   </div>
                   <div className="flex justify-between text-xs">
                     <span className="text-neutral-500">Max Temperature</span>
-                    <span className="font-medium text-red-600">42.8°C</span>
+                    <span className="font-medium text-red-600">43.5°C</span>
                   </div>
                   <div className="flex justify-between text-xs">
                     <span className="text-neutral-500">Average Surface Temp</span>
@@ -172,8 +292,8 @@ export default function ClimateAnalysis() {
                   <span>Cool</span>
                   <span>Hot</span>
                 </div>
-                <p className="mt-3 text-xs text-neutral-500">
-                  Click a surface on the 3D model to inspect its simulated temperature.
+                <p className="mt-3 text-[10px] text-neutral-500">
+                  {SIM_LABEL}. Different surfaces show different simulated temperatures.
                 </p>
               </div>
             </Card>
@@ -205,11 +325,11 @@ export default function ClimateAnalysis() {
                   </div>
                   <div className="flex justify-between text-xs">
                     <span className="text-neutral-500">Sun Position</span>
-                    <span className="font-medium text-navy-900">Afternoon</span>
+                    <span className="font-medium text-navy-900">{timeOfDay.charAt(0).toUpperCase() + timeOfDay.slice(1)}</span>
                   </div>
                 </div>
-                <p className="mt-3 text-xs text-neutral-500">
-                  Shadows update as you change the time of day.
+                <p className="mt-3 text-[10px] text-neutral-500">
+                  Sun position and shadows update with time of day. {SIM_LABEL}
                 </p>
               </div>
             </Card>
@@ -231,6 +351,9 @@ export default function ClimateAnalysis() {
                     Animated airflow paths active
                   </Badge>
                 </div>
+                <p className="mt-3 text-[10px] text-neutral-500">
+                  {SIM_LABEL}
+                </p>
               </div>
             </Card>
           )}
@@ -252,8 +375,8 @@ export default function ClimateAnalysis() {
                     <span className="font-medium text-navy-900">68 / 100</span>
                   </div>
                 </div>
-                <p className="mt-3 text-xs text-neutral-500">
-                  Configure electricity tariff in Settings.
+                <p className="mt-3 text-[10px] text-neutral-500">
+                  Configure electricity tariff in Settings. {SIM_LABEL}
                 </p>
               </div>
             </Card>
@@ -273,22 +396,3 @@ export default function ClimateAnalysis() {
     </div>
   )
 }
-
-function Cube3D({ className }: { className?: string }) {
-  return (
-    <svg
-      width="40"
-      height="40"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      className={className}
-    >
-      <path d="M8 3 3 8v8l5 5h8l5-5V8l-5-5z" />
-      <path d="M3 8v8l5-5V3" />
-    </svg>
-  )
-}
-
-const SIM_LABEL = 'Simulated — Demonstration Data'

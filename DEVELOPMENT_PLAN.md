@@ -2,7 +2,7 @@
 # Climate-Smart Design Toolkit
 
 **Version:** 1.0  
-**Status:** Phase 0 — Planning  
+**Status:** Phase 3 — Building model management (COMPLETE)  
 **Stack:** React 18 + TypeScript + Vite + Tailwind CSS + Three.js / React Three Fiber + React Router + React Hook Form + Zod + jspdf + Lucide React + localStorage persistence
 
 ---
@@ -13,7 +13,7 @@ Each phase must be: implemented → tested → linted → built → committed �
 
 ---
 
-### PHASE 0: Repository inspection and planning (CURRENT)
+### PHASE 0: Repository inspection and planning (COMPLETE)
 
 **Tasks:**
 - [x] Inspect repository (empty — no existing stack)
@@ -34,72 +34,72 @@ Each phase must be: implemented → tested → linted → built → committed �
 
 ---
 
-### PHASE 1: Application foundation and design system
+### PHASE 1: Application foundation and design system (COMPLETE)
 
 **Tasks:**
-- [ ] Application layout (sidebar, header, main content area)
-- [ ] Collapsible sidebar with all navigation items
-- [ ] Top navigation (breadcrumb, search, notifications, user profile)
-- [ ] Design tokens (deep navy, charcoal, white/light neutral, spacing, typography, shadows, borders)
-- [ ] Typography system
-- [ ] Reusable UI components (Button, Card, Badge, Table, Modal, Dialog, Tabs, Input, Select, Badge, Avatar, Spinner, Skeleton)
-- [ ] Responsive structure (desktop/tablet/mobile)
-- [ ] Routing setup (React Router) for all 11 pages
-- [ ] Dashboard foundation (shell + stats cards)
+- [x] Application layout (sidebar, header, main content area)
+- [x] Collapsible sidebar with all navigation items
+- [x] Top navigation (breadcrumb, search, notifications, user profile)
+- [x] Design tokens (deep navy, charcoal, white/light neutral, spacing, typography, shadows, borders)
+- [x] Typography system
+- [x] Reusable UI components (Button, Card, Badge, Table, Modal, Dialog, Tabs, Input, Select, Badge, Avatar, Spinner, Skeleton)
+- [x] Responsive structure (desktop/tablet/mobile)
+- [x] Routing setup (React Router) for all 11 pages
+- [x] Dashboard foundation (shell + stats cards)
 
 **Acceptance Criteria:**
-- All navigation routes resolve without errors
-- Sidebar collapses/expands
-- Responsive on desktop, tablet, mobile
-- No console errors
-- Design tokens applied consistently
+- [x] All navigation routes resolve without errors
+- [x] Sidebar collapses/expands
+- [x] Responsive on desktop, tablet, mobile
+- [x] No console errors
+- [x] Design tokens applied consistently
 
 **Commit:** `feat: implement application foundation and design system`
 
 ---
 
-### PHASE 2: Project management
+### PHASE 2: Project management (COMPLETE)
 
 **Tasks:**
-- [ ] Dashboard page (stats, recent projects, quick actions, sample building visual)
-- [ ] Projects page (grid/list views, search, filter by status/location, sort)
-- [ ] New Project wizard (5 steps with validation)
-- [ ] Project details page (7 tabs)
-- [ ] Project editing
-- [ ] Sample project data seeding (3 projects)
-- [ ] Persistence layer (localStorage)
-- [ ] Project CRUD (create, edit, duplicate, archive, delete with confirmation)
+- [x] Dashboard page (stats, recent projects, quick actions, sample building visual)
+- [x] Projects page (grid/list views, search, filter by status/location, sort)
+- [x] New Project wizard (5 steps with validation)
+- [x] Project details page (7 tabs)
+- [x] Project editing
+- [x] Sample project data seeding (3 projects)
+- [x] Persistence layer (localStorage)
+- [x] Project CRUD (create, edit, duplicate, archive, delete with confirmation)
 
 **Acceptance Criteria:**
-- Dashboard loads with realistic demo data
-- Project wizard completes all 5 steps with validation
-- Projects persist on page refresh
-- Delete shows confirmation dialog
-- All project actions work
+- [x] Dashboard loads with realistic demo data
+- [x] Project wizard completes all 5 steps with validation
+- [x] Projects persist on page refresh
+- [x] Delete shows confirmation dialog
+- [x] All project actions work
 
 **Commit:** `feat: implement project management and dashboard`
 
 ---
 
-### PHASE 3: Building model management
+### PHASE 3: Building model management (COMPLETE)
 
 **Tasks:**
-- [ ] Building model upload page (drag/drop, browse, validation)
-- [ ] Supported format labels (IFC, OBJ, GLB, GLTF, FBX, SKP, RVT)
-- [ ] Demonstration import for unsupported formats
-- [ ] Upload progress, file info, success/error states
-- [ ] Remove/replace uploaded model
-- [ ] Sample building models (GLB/GLTF)
-- [ ] Interactive 3D viewer (Three.js / React Three Fiber)
-- [ ] Model processing simulation (8 staged progress steps)
-- [ ] Post-processing display (dimensions, floor count, surfaces, openings, status)
-- [ ] Manual correction of auto-detected info
+- [x] Building model upload page (drag/drop, browse, validation)
+- [x] Supported format labels (IFC, OBJ, GLB, GLTF, FBX, SKP, RVT)
+- [x] Demonstration import for unsupported formats
+- [x] Upload progress, file info, success/error states
+- [x] Remove/replace uploaded model
+- [x] Sample building models (GLB/GLTF)
+- [x] Interactive 3D viewer (Three.js / React Three Fiber)
+- [x] Model processing simulation (8 staged progress steps)
+- [x] Post-processing display (dimensions, floor count, surfaces, openings, status)
+- [x] Manual correction of auto-detected info
 
 **Acceptance Criteria:**
-- 3D model displays and is rotatable/zoomable/pannable
-- Processing simulation runs through all 8 stages
-- Sample models available
-- Unsupported formats clearly labelled as demonstration
+- [x] 3D model displays and is rotatable/zoomable/pannable
+- [x] Processing simulation runs through all 8 stages
+- [x] Sample models available
+- [x] Unsupported formats clearly labelled as demonstration
 
 **Commit:** `feat: implement building model upload and 3D viewer`
 
