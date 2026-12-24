@@ -10,7 +10,10 @@ export type ProjectStatus =
   | 'analysed'
   | 'archived'
 
-export type AnalysisMode = 'overall' | 'heat' | 'solar' | 'ventilation' | 'cooling'
+export type AnalysisMode = 'normal' | 'heat' | 'solar' | 'ventilation' | 'cooling'
+
+// Explicit state of the simulated climate analysis for a project
+export type AnalysisStatus = 'not_started' | 'processing' | 'completed' | 'failed'
 
 export type Severity = 'low' | 'medium' | 'high' | 'critical'
 
@@ -77,6 +80,7 @@ export interface Project {
   openings: Openings
   modelId?: string
   modelUrl?: string
+  modelKind?: import('@/utils/building-model').ModelKind
   analysisStatus: ProjectStatus
   createdAt: string
   updatedAt: string
@@ -152,16 +156,18 @@ export interface AnalysisProgress {
   totalStages: number
   percent: number
   message: string
+  completedStages: AnalysisStage[]
+  estimatedSecondsRemaining: number
 }
 
 export type AnalysisStage =
-  | 'Reading building geometry'
-  | 'Loading location climate data'
-  | 'Analysing solar exposure'
-  | 'Estimating heat gain'
-  | 'Assessing ventilation opportunities'
-  | 'Estimating cooling demand'
-  | 'Generating recommendations'
+  | 'Preparing building geometry'
+  | 'Loading location climate information'
+  | 'Analysing solar radiation'
+  | 'Estimating surface heat gain'
+  | 'Assessing natural ventilation'
+  | 'Estimating cooling energy'
+  | 'Generating design recommendations'
 
 export interface AnalysisResult {
   projectId: string
@@ -170,6 +176,16 @@ export interface AnalysisResult {
   solar?: SolarResult
   ventilation?: VentilationResult
   cooling?: CoolingResult
+  // Deterministic per-surface solar exposure and room ventilation findings
+  surfaceSolar?: Record<string, { morning: number; midday: number; afternoon: number; evening: number }>
+  roomFindings?: Array<{
+    room: string
+    floor: number
+    status: 'good' | 'limited'
+    observation: string
+    recommendation: string
+    affectedSurfaceId: string
+  }>
   generatedAt: string
   simulated: boolean // always true in prototype
 }
@@ -183,6 +199,7 @@ export interface Recommendation {
   category: Category
   affectedComponent: string
   affectedSurfaceId?: string
+  analysisMode?: AnalysisMode
   analysisEvidence: string
   suggestedSolution: string
   expectedBenefit: string
@@ -194,6 +211,7 @@ export interface Recommendation {
 export interface UploadedModel {
   id: string
   projectId: string
+  modelKind?: import('@/utils/building-model').ModelKind
   name: string
   format: string
   size: number

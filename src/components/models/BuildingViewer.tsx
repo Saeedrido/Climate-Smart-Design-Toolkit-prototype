@@ -1,731 +1,444 @@
-import {
-  useRef,
-  useState,
-  useEffect,
-  useMemo,
-} from 'react'
-import { Canvas, useFrame } from '@react-three/fiber'
-import { OrbitControls } from '@react-three/drei'
+// BuildingViewer — responsive interactive Three.js architectural scene.
+// Separated from analysis logic: receives an optional completed AnalysisResult
+// and renders normal architectural materials unless a completed analysis mode
+// (heat / solar / ventilation) is explicitly active.
+import { useMemo, useRef, useState, useEffect, Suspense } from 'react'
+import { Canvas, useThree } from '@react-three/fiber'
+import { OrbitControls, ContactShadows, Environment, Lightformer } from '@react-three/drei'
 import * as THREE from 'three'
-import type { BuildingInfo, Materials, Openings } from '@/types'
+import type { AnalysisResult, BuildingInfo, Materials, Openings } from '@/types'
+import { BuildingFloor } from './BuildingFloor'
+import { PitchedRoof, FlatRoof } from './Roof'
+import { ThermalMaterial, getPalette } from './ThermalMaterial'
+import { AirflowVisualization } from './AirflowVisualization'
+import { SolarOverlay } from './SolarOverlay'
+import {
+  buildSurfaceCatalog,
+  deriveModelKind,
+  SUN_POSITIONS,
+  type ModelKind,
+  type TimeOfDay,
+  type ViewerMode,
+} from '@/utils/building-model'
 
-const SIM_LABEL = 'Simulated — Demonstration Data'
-
-type ViewMode = 'overall' | 'heat' | 'solar' | 'ventilation' | 'cooling'
-
-interface BuildingSurface {
-  id: string
-  name: string
-  orientation: 'north' | 'south' | 'east' | 'west' | 'roof' | 'horizontal'
-  position: [number, number, number]
-  rotation: [number, number, number]
-  size: [number, number, number]
-  color: string
-}
-
-// Create a detailed wall with windows and door cutouts
-function WallWithOpenings({
-  position,
-  rotation,
-  width,
-  height,
-  thickness = 0.25,
-  wallColor = '#94a3b8',
-  windowCount = 0,
-  hasDoor = false,
-  floorIndex = 0,
-}: {
-  position: [number, number, number]
-  rotation: [number, number, number]
-  width: number
-  height: number
-  thickness?: number
-  wallColor?: string
-  windowCount?: number
-  hasDoor?: boolean
-  floorIndex?: number
-}) {
-  const groupRef = useRef<THREE.Group>(null)
-
-  // Main wall
-  useEffect(() => {
-    if (!groupRef.current) return
-    groupRef.current.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        ;(child as THREE.Mesh).castShadow = true
-        ;(child as THREE.Mesh).receiveShadow = true
-      }
-    })
-  }, [])
-
-  return (
-    <group ref={groupRef} position={position} rotation={rotation}>
-      <mesh>
-        <boxGeometry args={[width, height, thickness]} />
-        <meshStandardMaterial color={wallColor} flatShading={true} />
-      </mesh>
-
-      {/* Windows */}
-      {windowCount > 0 && (
-        <>
-          {Array.from({ length: windowCount }).map((_, i) => {
-            const winW = width * 0.22
-            const winH = height * 0.35
-            const winX = -width / 2 + winW + i * ((width - 2 * winW - 2 * 0.5) / Math.max(windowCount - 1, 1))
-            const winY = -height / 2 + winH + 0.5
-            return (
-              <mesh key={i} position={[winX, winY, thickness / 2 + 0.01]}>
-                <boxGeometry args={[winW, winH, 0.02]} />
-                <meshStandardMaterial
-                  color="#1e293b"
-                  transparent={true}
-                  opacity={0.85}
-                  emissive="#0f172a"
-                  emissiveIntensity={0.3}
-                />
-              </mesh>
-            )
-          })}
-        </>
-      )}
-
-      {/* Door on ground floor */}
-      {hasDoor && floorIndex === 0 && (
-        <mesh position={[0, -height / 2 + 1.1, thickness / 2 + 0.01]}>
-          <boxGeometry args={[width * 0.25, height * 0.45, 0.02]} />
-          <meshStandardMaterial color="#374151" roughness={0.8} />
-        </mesh>
-      )}
-    </group>
-  )
-}
-
-// Roof with overhang
-function RoofWithOverhang({
-  position,
-  rotation,
-  width,
-  depth,
-  roofColor = '#64748b',
-  roofType = 'flat',
-}: {
-  position: [number, number, number]
-  rotation: [number, number, number]
-  width: number
-  depth: number
-  roofColor?: string
-  roofType?: 'flat' | 'pitched' | 'hip'
-}) {
-  return (
-    <group position={position} rotation={rotation}>
-      {roofType === 'pitched' && (
-        <>
-          {/* Main roof slopes */}
-          <mesh position={[0, 0, 0]} rotation={[0, 0, Math.PI / 4]}>
-            <boxGeometry args={[width + 1, 0.3, depth + 1]} />
-            <meshStandardMaterial color={roofColor} flatShading={true} />
-          </mesh>
-          <mesh position={[0, 0, 0]} rotation={[0, 0, -Math.PI / 4]}>
-            <boxGeometry args={[width + 1, 0.3, depth + 1]} />
-            <meshStandardMaterial color={roofColor} flatShading={true} />
-          </mesh>
-        </>
-      )}
-      {roofType === 'hip' && (
-        <mesh>
-          <boxGeometry args={[width + 1.2, 0.4, depth + 1.2]} />
-          <meshStandardMaterial color={roofColor} flatShading={true} />
-        </mesh>
-      )}
-      {roofType === 'flat' && (
-        <mesh>
-          <boxGeometry args={[width + 1, 0.4, depth + 1]} />
-          <meshStandardMaterial color={roofColor} flatShading={true} />
-        </mesh>
-      )}
-    </group>
-  )
-}
-
-// Foundation/base
-function Foundation({
-  position,
-  width,
-  depth,
-  height = 0.6,
-}: {
-  position: [number, number, number]
-  width: number
-  depth: number
-  height: number
-}) {
-  return (
-    <mesh position={position}>
-      <boxGeometry args={[width + 0.4, height, depth + 0.4]} />
-      <meshStandardMaterial color="#475569" flatShading={true} />
-    </mesh>
-  )
-}
-
-// Detailed building generator
-function generateDetailedBuilding(
-  building: BuildingInfo,
-  materials: Materials,
-  _openings?: Openings,
-): { meshes: React.ReactNode[]; surfaces: BuildingSurface[] } {
-  const floors = building.floors || 2
-  const width = building.width || 10
-  const depth = building.length || 14
-  const height = building.height || 7.5
-  const floorHeight = height / floors
-
-  const surfaces: BuildingSurface[] = []
-  const wallColor =
-    materials.externalWall === 'reinforced-concrete' || materials.externalWall === 'concrete-block'
-      ? '#94a3b8'
-      : '#cbd5e1'
-  const roofColor =
-    materials.roofFinish === 'white-reflective'
-      ? '#f8fafc'
-      : materials.roofFinish === 'dark-charcoal'
-        ? '#475569'
-        : '#94a3b8'
-
-  const buildingType = building.buildingType || 'Residential'
-  const isHouse = buildingType === 'Residential'
-  const isOffice = buildingType === 'Office'
-
-  // Determine roof type
-  let roofType: 'flat' | 'pitched' | 'hip' = 'flat'
-  if (isHouse) roofType = 'pitched'
-  else if (isOffice) roofType = 'flat'
-
-  // Window counts per facade per floor
-  const windowCounts = {
-    north: isHouse ? 2 : 3,
-    south: isHouse ? 2 : 3,
-    east: isHouse ? 1 : 2,
-    west: isHouse ? 2 : 3,
-  }
-
-  const meshes: React.ReactNode[] = []
-
-  // Foundation
-  meshes.push(
-    <Foundation key="foundation" position={[0, -height / 2 - 0.3, 0]} width={width} depth={depth} height={0.6} />,
-  )
-
-  // Build each floor
-  for (let f = 0; f < floors; f++) {
-    const y = -height / 2 + 0.3 + f * floorHeight + floorHeight / 2
-
-    // Four walls
-    const facades = [
-      {
-        name: 'North Wall',
-        orientation: 'north' as const,
-        x: 0,
-        z: -depth / 2,
-        ry: 0,
-        sx: width,
-        sz: depth,
-      },
-      {
-        name: 'South Wall',
-        orientation: 'south' as const,
-        x: 0,
-        z: depth / 2,
-        ry: Math.PI,
-        sx: width,
-        sz: depth,
-      },
-      {
-        name: 'East Wall',
-        orientation: 'east' as const,
-        x: width / 2,
-        z: 0,
-        ry: Math.PI / 2,
-        sx: depth,
-        sz: width,
-      },
-      {
-        name: 'West Wall',
-        orientation: 'west' as const,
-        x: -width / 2,
-        z: 0,
-        ry: -Math.PI / 2,
-        sx: depth,
-        sz: width,
-      },
-    ]
-
-    facades.forEach((facade) => {
-      const winCount = windowCounts[facade.orientation as keyof typeof windowCounts] || 1
-      const hasDoor = isHouse && f === 0 && facade.orientation === 'south'
-
-      surfaces.push({
-        id: `wall-${facade.orientation}-f${f}`,
-        name: `${facade.name} (Floor ${f + 1})`,
-        orientation: facade.orientation,
-        position: [facade.x, y, facade.z],
-        rotation: [0, facade.ry, 0],
-        size: [facade.sx, floorHeight, 0.25],
-        color: wallColor,
-      })
-
-      meshes.push(
-        <WallWithOpenings
-          key={`wall-${facade.orientation}-f${f}`}
-          position={[facade.x, y, facade.z]}
-          rotation={[0, facade.ry, 0]}
-          width={facade.sx}
-          height={floorHeight}
-          wallColor={wallColor}
-          windowCount={winCount}
-          hasDoor={hasDoor}
-          floorIndex={f}
-        />
-      )
-    })
-
-    // Floor slab (interior ceiling/floor)
-    if (f < floors - 1) {
-      meshes.push(
-        <mesh
-          key={`floor-slab-f${f}`}
-          position={[0, y + floorHeight / 2, 0]}
-        >
-          <boxGeometry args={[width, 0.15, depth]} />
-          <meshStandardMaterial color="#cbd5e1" flatShading={true} />
-        </mesh>
-      )
-    }
-  }
-
-  // Roof
-  const roofY = -height / 2 + 0.3 + floors * floorHeight + 0.3
-  surfaces.push({
-    id: 'roof-surface',
-    name: 'Roof Surface',
-    orientation: 'roof',
-    position: [0, roofY, 0],
-    rotation: [0, 0, 0],
-    size: [width + 1, depth + 1, 0.4],
-    color: roofColor,
-  })
-
-  meshes.push(
-    <RoofWithOverhang
-      key="roof"
-      position={[0, roofY, 0]}
-      rotation={[0, 0, 0]}
-      width={width}
-      depth={depth}
-      roofColor={roofColor}
-      roofType={roofType}
-    />
-  )
-
-  // Ground slab
-  surfaces.push({
-    id: 'ground-slab',
-    name: 'Ground Slab',
-    orientation: 'horizontal',
-    position: [0, -height / 2 - 0.35, 0],
-    rotation: [-Math.PI / 2, 0, 0],
-    size: [width + 2, depth + 2, 0.4],
-    color: '#94a3b8',
-  })
-
-  meshes.push(
-    <mesh key="ground" position={[0, -height / 2 - 0.35, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-      <boxGeometry args={[width + 2, 0.4, depth + 2]} />
-      <meshStandardMaterial color="#94a3b8" flatShading={true} />
-    </mesh>
-  )
-
-  return { meshes, surfaces }
-}
-
-function BuildingViewer({
-  mode,
-  building,
-  materials,
-  openings,
-  surfaceData,
-  onSurfaceSelect,
-  sunPosition = { azimuth: 180, altitude: 65 },
-  timeOfDay = 'afternoon',
-  highlightedSurfaceId = null,
-}: {
-  mode: ViewMode
+export interface BuildingViewerProps {
+  mode?: ViewerMode | 'overall' | 'cooling'
   building?: BuildingInfo
   materials?: Materials
   openings?: Openings
-  surfaceData?: Record<string, { temperature: number; exposure: string }>
-  onSurfaceSelect?: (id: string, name: string) => void
-  sunPosition?: { azimuth: number; altitude: number }
-  timeOfDay?: 'morning' | 'afternoon' | 'evening'
+  modelKind?: ModelKind
+  analysisResult?: AnalysisResult | null
+  timeOfDay?: TimeOfDay
+  selectedSurfaceId?: string | null
   highlightedSurfaceId?: string | null
-}) {
-  const [meshes, setMeshes] = useState<React.ReactNode[]>([])
-  const [surfaces, setSurfaces] = useState<BuildingSurface[]>([])
+  onSelectSurface?: (id: string, name: string) => void
+  showAirflow?: boolean
+  ventilationFloor?: number | 'all'
+  showControls?: boolean
+  className?: string
+}
+
+type CameraPreset = 'iso' | 'front' | 'side' | 'top'
+
+const MODEL_DIMENSIONS: Record<ModelKind, { width: number; depth: number; floors: number; floorHeight: number }> = {
+  residential: { width: 11.6, depth: 8.8, floors: 2, floorHeight: 3.2 },
+  office: { width: 14.2, depth: 10.0, floors: 2, floorHeight: 3.75 },
+  apartment: { width: 12.8, depth: 9.4, floors: 3, floorHeight: 3.1 },
+}
+
+function hasWebGL(): boolean {
+  if (typeof document === 'undefined') return false
+  try {
+    const canvas = document.createElement('canvas')
+    return !!(canvas.getContext('webgl2') || canvas.getContext('webgl'))
+  } catch {
+    return false
+  }
+}
+
+interface SceneProps {
+  modelKind: ModelKind
+  width: number
+  depth: number
+  floors: number
+  floorHeight: number
+  palette: ReturnType<typeof import('./ThermalMaterial').getPalette>
+  mode: ViewerMode
+  analysisResult: AnalysisResult | null
+  timeOfDay: TimeOfDay
+  selectedSurfaceId: string | null
+  highlightedSurfaceId: string | null
+  onSelectSurface?: (id: string, name: string) => void
+  showAirflow: boolean
+  ventilationFloor: number | 'all'
+  externalShading: boolean
+  preset: CameraPreset
+  zoomSignal: { dir: number; seq: number }
+  resetSignal: number
+}
+
+function Scene({
+  modelKind,
+  width,
+  depth,
+  floors,
+  floorHeight,
+  palette,
+  mode,
+  analysisResult,
+  timeOfDay,
+  selectedSurfaceId,
+  highlightedSurfaceId,
+  onSelectSurface,
+  showAirflow,
+  ventilationFloor,
+  externalShading,
+  preset,
+  zoomSignal,
+  resetSignal,
+}: SceneProps) {
+  const controlsRef = useRef<React.ElementRef<typeof OrbitControls>>(null)
+  const { camera } = useThree()
+  const sun = SUN_POSITIONS[timeOfDay]
+  const az = (sun.azimuth * Math.PI) / 180
+  const alt = (sun.altitude * Math.PI) / 180
+  const totalHeight = floors * floorHeight + (modelKind === 'residential' ? 1.9 : 2.2)
+  const span = Math.max(width, depth, totalHeight)
+  const sunPos: [number, number, number] = [
+    Math.cos(alt) * Math.sin(az) * span * 1.5,
+    Math.max(3.5, Math.sin(alt) * span * 1.5),
+    Math.cos(alt) * Math.cos(az) * span * 1.5,
+  ]
+  const catalog = useMemo(() => buildSurfaceCatalog(floors), [floors])
+  const roofSurface = catalog.find((s) => s.id === 'roof-main')!
+
+  const presetPosition = (p: CameraPreset): [number, number, number] => {
+    switch (p) {
+      case 'front':
+        return [0, totalHeight * 0.62, span * 1.75]
+      case 'side':
+        return [span * 1.75, totalHeight * 0.62, 0]
+      case 'top':
+        return [0.01, span * 1.9, 0.01]
+      default:
+        return [span * 1.25, totalHeight * 1.25 + 2.2, span * 1.35]
+    }
+  }
 
   useEffect(() => {
-    if (!building || !materials) return
-    const { meshes: m, surfaces: s } = generateDetailedBuilding(building, materials, openings)
-    setMeshes(m)
-    setSurfaces(s)
-  }, [building, materials, openings])
+    if (preset === 'iso' && resetSignal === 0) return
+    camera.position.set(...presetPosition(preset))
+    camera.lookAt(0, totalHeight * 0.42, 0)
+    controlsRef.current?.target.set(0, totalHeight * 0.42, 0)
+    controlsRef.current?.update()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset, resetSignal, span])
 
-  const defaultSurfaceData = useMemo(() => {
-    const data: Record<string, { temperature: number; exposure: string }> = {}
-    surfaces.forEach((s) => {
-      let temp = 28
-      let exposure = 'moderate'
-      if (s.orientation === 'west') { temp = 42; exposure = 'extreme' }
-      else if (s.orientation === 'roof') { temp = 40; exposure = 'extreme' }
-      else if (s.orientation === 'east') { temp = 34; exposure = 'high' }
-      else if (s.orientation === 'south') { temp = 30; exposure = 'moderate' }
-      else if (s.orientation === 'north') { temp = 22; exposure = 'low' }
-      else { temp = 26; exposure = 'low' }
-      data[s.id] = { temperature: temp, exposure }
-    })
-    return data
-  }, [surfaces])
+  useEffect(() => {
+    if (zoomSignal.seq === 0) return
+    const controls = controlsRef.current
+    if (!controls) return
+    const target = controls.target
+    const offset = camera.position.clone().sub(target)
+    const factor = zoomSignal.dir > 0 ? 0.82 : 1.22
+    const nextLen = Math.max(6, Math.min(span * 3.2, offset.length() * factor))
+    offset.setLength(nextLen)
+    camera.position.copy(target).add(offset)
+    controls.update()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoomSignal.seq])
 
-  const data = surfaceData || defaultSurfaceData
+  const effectiveMode: ViewerMode =
+    mode === 'heat' || mode === 'solar' || mode === 'ventilation'
+      ? analysisResult
+        ? mode
+        : 'normal'
+      : 'normal'
 
   return (
-    <div className="relative w-full h-[500px] bg-neutral-100 rounded-t-lg border-b border-neutral-200 overflow-hidden">
+    <>
+      <color attach="background" args={[effectiveMode === 'heat' ? '#eef3f8' : '#eaf0f5']} />
+      <fog attach="fog" args={['#eaf0f5', span * 3.2, span * 7]} />
+
+      <ambientLight intensity={effectiveMode === 'solar' ? 0.35 : 0.85} />
+      <hemisphereLight args={['#e8f2ff', '#b8b0a2', 0.55]} />
+      <directionalLight
+        position={sunPos}
+        intensity={sun.intensity * (effectiveMode === 'solar' ? 1.25 : 1)}
+        color={timeOfDay === 'evening' ? '#ffb074' : timeOfDay === 'morning' ? '#fff0cb' : '#fffaf0'}
+        castShadow
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-camera-left={-span * 1.5}
+        shadow-camera-right={span * 1.5}
+        shadow-camera-top={span * 1.5}
+        shadow-camera-bottom={-span * 1.5}
+        shadow-camera-near={0.5}
+        shadow-camera-far={span * 6}
+        shadow-bias={-0.0003}
+      />
+      <Suspense fallback={null}>
+        <Environment resolution={64}>
+          <Lightformer form="rect" intensity={1.2} color="#ffffff" position={[0, 12, 0]} scale={[20, 20, 1]} />
+          <Lightformer form="ring" intensity={0.6} color="#dce8f6" position={[10, 6, -10]} scale={10} />
+        </Environment>
+      </Suspense>
+
+      {/* Site ground & subtle landscaping context */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
+        <planeGeometry args={[span * 6, span * 6]} />
+        <meshStandardMaterial color={palette.ground} roughness={0.95} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} receiveShadow>
+        <planeGeometry args={[width + 6.5, depth + 7]} />
+        <meshStandardMaterial color="#d1d9df" roughness={0.92} />
+      </mesh>
+      {/* Driveway / approach path to the shaded north entrance */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, -depth / 2 - 3.6]} receiveShadow>
+        <planeGeometry args={[3.4, 6.4]} />
+        <meshStandardMaterial color="#bfc6cc" roughness={0.9} />
+      </mesh>
+      {/* Site boundary planting */}
+      {[
+        [-width / 2 - 2.4, -depth / 2 - 1.6],
+        [width / 2 + 2.4, -depth / 2 - 1.6],
+        [-width / 2 - 2.4, depth / 2 + 1.8],
+        [width / 2 + 2.4, depth / 2 + 1.8],
+      ].map(([x, z], i) => (
+        <group key={i} position={[x, 0, z]}>
+          <mesh position={[0, 0.55, 0]} castShadow>
+            <cylinderGeometry args={[0.09, 0.12, 1.1, 8]} />
+            <ThermalMaterial color="#80654b" roughness={0.9} />
+          </mesh>
+          <mesh position={[0, 1.65, 0]} castShadow>
+            <sphereGeometry args={[0.72, 12, 10]} />
+            <ThermalMaterial color="#6b8e5b" roughness={0.9} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Floors */}
+      {Array.from({ length: floors }, (_, i) => (
+        <BuildingFloor
+          key={i}
+          floorIndex={i}
+          width={width}
+          depth={depth}
+          floorHeight={floorHeight}
+          modelKind={modelKind}
+          palette={palette}
+          mode={effectiveMode}
+          analysisResult={analysisResult}
+          timeOfDay={timeOfDay}
+          selectedSurfaceId={selectedSurfaceId}
+          highlightedSurfaceId={highlightedSurfaceId}
+          onSelectSurface={onSelectSurface}
+          hasRoofAbove={i === floors - 1}
+          externalShading={externalShading}
+        />
+      ))}
+
+      {/* Distinct roof typology per model */}
+      {modelKind === 'residential' ? (
+        <PitchedRoof
+          width={width}
+          depth={depth}
+          baseY={floors * floorHeight}
+          palette={palette}
+          mode={effectiveMode}
+          analysisResult={analysisResult}
+          timeOfDay={timeOfDay}
+          roofSurface={roofSurface}
+          onSelect={onSelectSurface}
+        />
+      ) : (
+        <FlatRoof
+          width={width}
+          depth={depth}
+          baseY={floors * floorHeight}
+          palette={palette}
+          mode={effectiveMode}
+          analysisResult={analysisResult}
+          timeOfDay={timeOfDay}
+          roofSurface={roofSurface}
+          onSelect={onSelectSurface}
+          penthouse={modelKind === 'apartment'}
+          pergola={modelKind === 'office'}
+        />
+      )}
+
+      {/* Analysis-only overlays — never rendered before completion */}
+      {effectiveMode === 'solar' && <SolarOverlay timeOfDay={timeOfDay} />}
+      {effectiveMode === 'ventilation' && analysisResult?.ventilation && (
+        <AirflowVisualization
+          ventilation={analysisResult.ventilation}
+          showAirflow={showAirflow}
+          floor={ventilationFloor}
+          floors={floors}
+          floorHeight={floorHeight}
+          width={width}
+        />
+      )}
+
+      <ContactShadows
+        position={[0, 0.02, 0]}
+        opacity={0.42}
+        scale={span * 2.4}
+        blur={2.2}
+        far={span}
+        resolution={512}
+        color="#3d4c5c"
+      />
+      <OrbitControls
+        ref={controlsRef}
+        makeDefault
+        enableDamping
+        dampingFactor={0.08}
+        minDistance={span * 0.55}
+        maxDistance={span * 3.2}
+        maxPolarAngle={Math.PI / 2 - 0.03}
+        target={[0, totalHeight * 0.42, 0]}
+      />
+    </>
+  )
+}
+
+export function BuildingViewer({
+  mode = 'normal',
+  building,
+  materials,
+  openings,
+  modelKind: explicitKind,
+  analysisResult = null,
+  timeOfDay = 'afternoon',
+  selectedSurfaceId = null,
+  highlightedSurfaceId = null,
+  onSelectSurface,
+  showAirflow = true,
+  ventilationFloor = 'all',
+  showControls = true,
+  className = '',
+}: BuildingViewerProps) {
+  const modelKind = explicitKind ?? deriveModelKind(null, null)
+  const dims = MODEL_DIMENSIONS[modelKind]
+  const floors = Math.max(1, Math.min(5, building?.floors || dims.floors))
+  const floorHeight = building?.height && building.height > floors * 2
+    ? Math.min(4.2, Math.max(2.8, building.height / floors))
+    : dims.floorHeight
+  const palette = useMemo(() => getPalette(materials), [materials])
+  const [preset, setPreset] = useState<CameraPreset>('iso')
+  const [zoomSignal, setZoomSignal] = useState({ dir: 0, seq: 0 })
+  const [resetSignal, setResetSignal] = useState(0)
+  const [webglOk] = useState(() => hasWebGL())
+
+  if (!webglOk) {
+    return (
+      <div className={`w-full h-full flex items-center justify-center bg-neutral-100 text-center p-6 ${className}`}>
+        <div className="max-w-sm">
+          <div className="text-sm font-semibold text-navy-900 mb-1">3D viewer unavailable</div>
+          <p className="text-xs text-neutral-600">
+            WebGL is not available in this browser. Enable hardware acceleration to view the interactive building.
+            Simulated analysis results remain available below.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  const normalisedMode: ViewerMode =
+    mode === 'heat' || mode === 'solar' || mode === 'ventilation' ? mode : 'normal'
+
+  const cameraPreset = (p: CameraPreset) => {
+    setPreset(p)
+    setResetSignal((s) => s + 1)
+  }
+
+  return (
+    <div className={`relative w-full h-full bg-[#eaf0f5] overflow-hidden ${className}`}>
       <Canvas
         shadows
-        camera={{ position: [16, 12, 20], fov: 45 }}
-        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        dpr={[1, 1.75]}
+        camera={{ position: [18, 13, 19], fov: 40, near: 0.1, far: 200 }}
+        gl={{ antialias: true, preserveDrawingBuffer: true }}
+        onCreated={({ gl }) => {
+          gl.toneMapping = THREE.ACESFilmicToneMapping
+          gl.toneMappingExposure = 1.08
+        }}
       >
-        <ambientLight intensity={0.4} color="#ffffff" />
-        <directionalLight
-          position={[10, 20, 10]}
-          intensity={1.5}
-          castShadow
-          shadow-mapSize={1024}
+        <Scene
+          modelKind={modelKind}
+          width={dims.width}
+          depth={dims.depth}
+          floors={floors}
+          floorHeight={floorHeight}
+          palette={palette}
+          mode={normalisedMode}
+          analysisResult={analysisResult}
+          timeOfDay={timeOfDay}
+          selectedSurfaceId={selectedSurfaceId}
+          highlightedSurfaceId={highlightedSurfaceId}
+          onSelectSurface={onSelectSurface}
+          showAirflow={showAirflow}
+          ventilationFloor={ventilationFloor}
+          externalShading={openings?.externalShading ?? true}
+          preset={preset}
+          zoomSignal={zoomSignal}
+          resetSignal={resetSignal}
         />
-        <OrbitControls makeDefault enableDamping={true} dampingFactor={0.05} />
-
-        {/* Environment grid */}
-        <gridHelper
-          args={[60, 60, 0x94a3b8, 0xf1f5f9]}
-          position={[0, -0.01, 0]}
-        />
-
-        {/* Building meshes */}
-        {meshes}
-
-        {/* Building surfaces for interaction and heat coloring */}
-        {surfaces.map((s) => (
-          <BuildingSurfaceMesh
-            key={s.id}
-            surface={s}
-            mode={mode}
-            surfaceData={data}
-            onSelect={(id) => {
-              onSurfaceSelect?.(id, s.name)
-            }}
-            isHighlighted={s.id === highlightedSurfaceId}
-          />
-        ))}
-
-        {/* Windows (openings) */}
-        {(openings?.numberOfOpenings || 0) > 0 && (
-          <>
-            <BuildingWindow
-              position={[-widthOrDefault(building) / 2 + 1, 3.2, -0.11]}
-              rotation={[0, -Math.PI / 2, 0]}
-              size={[1.4, 1.4, 0.1]}
-            />
-            <BuildingWindow
-              position={[-widthOrDefault(building) / 2 + 1, 1.6, -0.11]}
-              rotation={[0, -Math.PI / 2, 0]}
-              size={[1.4, 1.4, 0.1]}
-            />
-            <BuildingWindow
-              position={[widthOrDefault(building) / 2 - 1, 3.2, 0.11]}
-              rotation={[0, Math.PI / 2, 0]}
-              size={[1.4, 1.4, 0.1]}
-            />
-            <BuildingWindow
-              position={[widthOrDefault(building) / 2 - 1, 1.6, 0.11]}
-              rotation={[0, Math.PI / 2, 0]}
-              size={[1.4, 1.4, 0.1]}
-            />
-          </>
-        )}
-
-        {/* Ventilation airflow particles */}
-        {mode === 'ventilation' && (
-          <>
-            <AirflowParticle start={[-8, 2, 0]} end={[8, 3, 0]} speed={1} />
-            <AirflowParticle start={[-7, 5, -2]} end={[7, 5, 2]} speed={0.8} />
-            <AirflowParticle start={[-8, 3.5, 0]} end={[8, 3.5, 0]} speed={1.2} />
-            <AirflowParticle start={[-7, 1, -2]} end={[7, 1, 2]} speed={0.9} />
-          </>
-        )}
-
-        {/* Sun for solar mode */}
-        {mode === 'solar' && <SunIndicator azimuth={sunPosition.azimuth} altitude={sunPosition.altitude} />}
-
-        {/* Shadow plane for solar mode */}
-        {mode === 'solar' && <ShadowPlane sunPosition={sunPosition} timeOfDay={timeOfDay} />}
       </Canvas>
 
-      <div className="absolute top-4 left-4 z-10">
-        <span
-          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold border ${
-            mode === 'heat'
-              ? 'bg-red-50 text-red-800 border-red-200'
-              : mode === 'solar'
-                ? 'bg-amber-50 text-amber-800 border-amber-200'
-                : mode === 'ventilation'
-                  ? 'bg-blue-50 text-blue-800 border-blue-200'
-                  : mode === 'cooling'
-                    ? 'bg-green-50 text-green-800 border-green-200'
-                    : 'bg-neutral-50 text-neutral-600 border-neutral-200'
-          }`}
-        >
-          {mode.toUpperCase()} MODE
-        </span>
-      </div>
-      <div className="absolute bottom-4 right-4 z-10">
-        <span className="text-[10px] text-neutral-400 bg-black/40 px-2 py-1 rounded backdrop-blur">
-          {SIM_LABEL}
-        </span>
-      </div>
-      <div className="absolute bottom-4 left-4 z-10 text-[10px] text-neutral-500 bg-white/80 px-2 py-1 rounded backdrop-blur border border-neutral-200">
-        Rotate • Zoom • Pan • Click surface to inspect
-      </div>
+      {/* Viewer control toolbar */}
+      {showControls && (
+        <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+          <div className="pointer-events-auto flex items-center gap-1 bg-white/92 backdrop-blur border border-neutral-200 rounded-lg p-1 shadow-sm">
+            {(['iso', 'front', 'side', 'top'] as CameraPreset[]).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => cameraPreset(p)}
+                className={`px-2.5 py-1 text-[11px] font-medium rounded capitalize transition-colors ${
+                  preset === p ? 'bg-navy-900 text-white' : 'text-neutral-700 hover:bg-neutral-100'
+                }`}
+                aria-label={`${p} camera view`}
+              >
+                {p === 'iso' ? 'Isometric' : p}
+              </button>
+            ))}
+            <span className="w-px h-4 bg-neutral-200 mx-1" />
+            <button
+              type="button"
+              onClick={() => setZoomSignal((z) => ({ dir: 1, seq: z.seq + 1 }))}
+              className="px-2 py-1 text-xs font-semibold text-neutral-700 hover:bg-neutral-100 rounded"
+              aria-label="Zoom in"
+              title="Zoom in"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoomSignal((z) => ({ dir: -1, seq: z.seq + 1 }))}
+              className="px-2 py-1 text-xs font-semibold text-neutral-700 hover:bg-neutral-100 rounded"
+              aria-label="Zoom out"
+              title="Zoom out"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              onClick={() => cameraPreset('iso')}
+              className="px-2.5 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100 rounded"
+              aria-label="Reset camera"
+            >
+              Reset
+            </button>
+          </div>
+          <div className="pointer-events-auto hidden sm:block bg-white/88 backdrop-blur border border-neutral-200 rounded-lg px-2.5 py-1.5 text-[10px] text-neutral-600 shadow-sm">
+            Drag to rotate • Scroll to zoom • Right-drag to pan
+          </div>
+        </div>
+      )}
     </div>
   )
-}
-
-function widthOrDefault(building?: BuildingInfo): number {
-  return building?.width || 10
-}
-
-function BuildingSurfaceMesh({
-  surface,
-  mode,
-  surfaceData,
-  onSelect,
-  isHighlighted = false,
-}: {
-  surface: BuildingSurface
-  mode: ViewMode
-  surfaceData: Record<string, { temperature: number; exposure: string }>
-  onSelect: (id: string) => void
-  isHighlighted?: boolean
-}) {
-  const meshRef = useRef<THREE.Mesh>(null)
-  const [isSelected, setIsSelected] = useState(false)
-  const [baseColor] = useState(() => new THREE.Color(surface.color))
-
-  useEffect(() => {
-    const material = meshRef.current?.material as THREE.MeshStandardMaterial
-    if (!material) return
-
-    if (mode === 'heat') {
-      const data = surfaceData[surface.id]
-      const temp = data?.temperature ?? 28
-      const temps = Object.values(surfaceData).map((d) => d.temperature)
-      const tMin = Math.min(...temps)
-      const tMax = Math.max(...temps)
-      material.color.setHex(thermalColorHex(temp, tMin, tMax))
-      material.emissive.setHex(thermalColorHex(temp, tMin, tMax))
-      material.emissiveIntensity = 0.4
-    } else if (mode === 'solar') {
-      const data = surfaceData[surface.id]
-      const intensity = data?.temperature ?? 5
-      const ratio = Math.max(0, Math.min(1, (intensity - 1) / 8))
-      const c1 = new THREE.Color('#7fcdbb')
-      const c2 = new THREE.Color('#f03b20')
-      material.color.setHex(c1.lerp(c2, ratio).getHex())
-      material.emissive.setHex(0x000000)
-      material.emissiveIntensity = 0
-    } else {
-      material.color.copy(baseColor)
-      material.emissive.setHex(0x000000)
-      material.emissiveIntensity = 0
-    }
-
-    if (isSelected) {
-      material.emissive.setHex(0xffff00)
-      material.emissiveIntensity = 0.6
-    }
-
-    if (isHighlighted) {
-      material.emissive.setHex(0xffd700)
-      material.emissiveIntensity = 0.8
-    }
-  }, [mode, surface.id, surfaceData, isSelected, baseColor, isHighlighted])
-
-  const handleClick = () => {
-    onSelect(surface.id)
-    window.dispatchEvent(new CustomEvent('deselect-others', { detail: surface.id }))
-  }
-
-  useEffect(() => {
-    const handler = (e: CustomEvent) => {
-      if (e.detail !== surface.id) setIsSelected(false)
-    }
-    window.addEventListener('deselect-others', handler as any)
-    return () => window.removeEventListener('deselect-others', handler as any)
-  }, [surface.id])
-
-  return (
-    <mesh
-      ref={meshRef}
-      position={surface.position}
-      rotation={surface.rotation}
-      onClick={handleClick}
-      onPointerOver={() => setIsSelected(true)}
-      onPointerOut={() => { if (!isSelected) setIsSelected(false) }}
-      castShadow
-      receiveShadow
-    >
-      <boxGeometry args={[...surface.size]} />
-      <meshStandardMaterial color={baseColor} flatShading={true} />
-    </mesh>
-  )
-}
-
-function BuildingWindow({
-  position,
-  rotation,
-  size,
-}: {
-  position: [number, number, number]
-  rotation: [number, number, number]
-  size: [number, number, number]
-}) {
-  return (
-    <mesh position={position} rotation={rotation}>
-      <boxGeometry args={[...size]} />
-      <meshStandardMaterial color='#0f172a' transparent opacity={0.85} />
-    </mesh>
-  )
-}
-
-function AirflowParticle({
-  start,
-  end,
-  speed = 1,
-}: {
-  start: number[]
-  end: number[]
-  speed?: number
-}) {
-  const ref = useRef<THREE.Mesh>(null)
-  const [progress, setProgress] = useState(Math.random())
-
-  useFrame((_state, delta) => {
-    const next = (progress + delta * speed * 0.5) % 1
-    setProgress(next)
-    if (ref.current) {
-      ref.current.position.lerpVectors(
-        new THREE.Vector3(...start),
-        new THREE.Vector3(...end),
-        next,
-      )
-    }
-  })
-
-  const color = useMemo(() => new THREE.Color('#38bdf8'), [])
-  return (
-    <mesh
-      ref={ref}
-      position={new THREE.Vector3(...start)}
-    >
-      <sphereGeometry args={[0.06, 8, 8]} />
-      <meshBasicMaterial color={color} transparent opacity={0.8} />
-    </mesh>
-  )
-}
-
-function SunIndicator({ azimuth, altitude }: { azimuth: number; altitude: number }) {
-  const ref = useRef<THREE.Group>(null)
-  useFrame(() => {
-    const r = 30
-    const az = ((azimuth || 180) * Math.PI) / 180
-    const al = Math.max(5, ((altitude || 60) * Math.PI) / 180)
-    const x = r * Math.cos(al) * Math.sin(az)
-    const z = r * Math.cos(al) * Math.cos(az)
-    const y = r * Math.sin(al)
-    if (ref.current) {
-      ref.current.position.set(x, y, z)
-    }
-  })
-  return (
-    <group ref={ref}>
-      <pointLight color="#fbbf24" intensity={4} distance={80} />
-      <mesh>
-        <sphereGeometry args={[1.5, 16, 16]} />
-        <meshBasicMaterial color="#fbbf24" />
-      </mesh>
-    </group>
-  )
-}
-
-function ShadowPlane({
-  sunPosition,
-  timeOfDay,
-}: {
-  sunPosition: { azimuth: number; altitude: number }
-  timeOfDay: string
-}) {
-  const ref = useRef<THREE.Mesh>(null)
-
-  useFrame(() => {
-    const az = ((sunPosition.azimuth || 180) * Math.PI) / 180
-    const al = Math.max(5, (sunPosition.altitude || 60) * Math.PI) / 180
-    const shadowLen = 8 / Math.tan(al)
-    const dx = -shadowLen * Math.cos(al) * Math.sin(az)
-    const dz = -shadowLen * Math.cos(al) * Math.cos(az)
-
-    if (ref.current) {
-      ref.current.scale.set(shadowLen / 6, shadowLen / 6, 1)
-      ref.current.rotation.z = Math.atan2(dx, dz)
-      ref.current.position.set(dx / 2, -0.01, dz / 2)
-    }
-  })
-
-  const shadowColor = timeOfDay === 'evening' ? '#1e1b4b' : '#475569'
-  return (
-    <mesh ref={ref} position={[0, -0.01, 0]}>
-      <planeGeometry args={[12, 12]} />
-      <meshStandardMaterial color={shadowColor} transparent opacity={0.4} />
-    </mesh>
-  )
-}
-
-function thermalColorHex(t: number, tMin: number, tMax: number): number {
-  const ratio = Math.max(0, Math.min(1, (t - tMin) / (tMax - tMin || 1)))
-  const stops: [number, number][] = [
-    [0.0, 0x08306b],
-    [0.2, 0x08589e],
-    [0.4, 0x2b8cbe],
-    [0.5, 0x7fcdbb],
-    [0.6, 0xfd8d3c],
-    [0.8, 0xf03b20],
-    [1.0, 0xbd0026],
-  ]
-  for (let i = 0; i < stops.length - 1; i++) {
-    if (ratio >= stops[i][0] && ratio <= stops[i + 1][0]) {
-      const local = (ratio - stops[i][0]) / (stops[i + 1][0] - stops[i][0])
-      const c1 = new THREE.Color(stops[i][1])
-      const c2 = new THREE.Color(stops[i + 1][1])
-      return c1.lerp(c2, local).getHex()
-    }
-  }
-  return 0xbd0026
 }
 
 export default BuildingViewer

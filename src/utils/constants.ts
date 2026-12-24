@@ -129,15 +129,26 @@ export const SHADING_TYPES = [
 // Default electricity tariff (NGN/kWh) — Band A approximate
 export const DEFAULT_ELECTRICITY_TARIFF = 209.5
 
-// Thermal color scale (blue → red) for heat analysis
+// Thermal color scale (dark blue → cyan → green → yellow → orange → red)
 export const THERMAL_COLOR_SCALE = [
-  { value: 0.0, color: '#08306b' }, // dark blue - cool
-  { value: 0.2, color: '#08589e' }, // blue
-  { value: 0.4, color: '#2b8cbe' }, // light blue
-  { value: 0.5, color: '#7fcdbb' }, // cyan/green - moderate
-  { value: 0.6, color: '#fd8d3c' }, // orange - warm
-  { value: 0.8, color: '#f03b20' }, // red-orange - hot
-  { value: 1.0, color: '#bd0026' }, // dark red - very hot
+  { value: 0.0, color: '#08306b' },
+  { value: 0.2, color: '#0b6fb5' },
+  { value: 0.35, color: '#22c1d6' },
+  { value: 0.5, color: '#4caf50' },
+  { value: 0.65, color: '#fdd835' },
+  { value: 0.8, color: '#fb8c00' },
+  { value: 1.0, color: '#d32f2f' },
+] as const
+
+// Exact stages displayed during a simulated climate analysis run
+export const ANALYSIS_STAGES = [
+  'Preparing building geometry',
+  'Loading location climate information',
+  'Analysing solar radiation',
+  'Estimating surface heat gain',
+  'Assessing natural ventilation',
+  'Estimating cooling energy',
+  'Generating design recommendations',
 ] as const
 
 // Simulation label (displayed on all climate results)
@@ -152,4 +163,5 @@ export const STORAGE_KEYS = {
   ACTIVITIES: 'climate-toolkit-activities',
   MODELS: 'climate-toolkit-models',
   RECOMMENDATIONS: 'climate-toolkit-recommendations',
+  ANALYSES: 'climate-toolkit-analyses',
 } as const

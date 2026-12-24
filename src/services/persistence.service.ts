@@ -7,6 +7,7 @@ import type {
   Activity,
   UploadedModel,
   Recommendation,
+  AnalysisResult,
 } from '@/types'
 import { STORAGE_KEYS, DEFAULT_ELECTRICITY_TARIFF } from '@/utils/constants'
 
@@ -168,6 +169,35 @@ class PersistenceService {
     this.setItem(STORAGE_KEYS.RECOMMENDATIONS, all.filter((r) => r.id !== id))
   }
 
+  replaceRecommendationsForProject(projectId: string, recs: Recommendation[]): void {
+    const all = this.getItem<Recommendation[]>(STORAGE_KEYS.RECOMMENDATIONS) ?? []
+    this.setItem(STORAGE_KEYS.RECOMMENDATIONS, [
+      ...all.filter((r) => r.projectId !== projectId),
+      ...recs,
+    ])
+  }
+
+  // ---- Analysis results (persisted across page refresh) ----
+  getAnalysisResults(): Record<string, AnalysisResult> {
+    return this.getItem<Record<string, AnalysisResult>>(STORAGE_KEYS.ANALYSES) ?? {}
+  }
+
+  getAnalysisResult(projectId: string): AnalysisResult | null {
+    return this.getAnalysisResults()[projectId] ?? null
+  }
+
+  saveAnalysisResult(result: AnalysisResult): void {
+    const all = this.getAnalysisResults()
+    all[result.projectId] = result
+    this.setItem(STORAGE_KEYS.ANALYSES, all)
+  }
+
+  clearAnalysisResult(projectId: string): void {
+    const all = this.getAnalysisResults()
+    delete all[projectId]
+    this.setItem(STORAGE_KEYS.ANALYSES, all)
+  }
+
   // ---- Seed data ----
   seedIfEmpty(): void {
     const projects = this.getProjects()
@@ -215,7 +245,8 @@ class PersistenceService {
           },
           modelId: 'model-1',
           modelUrl: '/models/lagos-residence.glb',
-          analysisStatus: 'analysed',
+          modelKind: 'residential',
+          analysisStatus: 'ready',
           createdAt: '2026-11-15T09:00:00Z',
           updatedAt: '2026-11-20T14:30:00Z',
         },
@@ -261,7 +292,8 @@ class PersistenceService {
           },
           modelId: 'model-2',
           modelUrl: '/models/abuja-office.glb',
-          analysisStatus: 'analysed',
+          modelKind: 'office',
+          analysisStatus: 'ready',
           createdAt: '2026-11-10T10:00:00Z',
           updatedAt: '2026-11-18T11:15:00Z',
         },
@@ -307,6 +339,7 @@ class PersistenceService {
           },
           modelId: 'model-3',
           modelUrl: '/models/portharcourt-apartment.glb',
+          modelKind: 'apartment',
           analysisStatus: 'ready',
           createdAt: '2026-11-25T16:45:00Z',
           updatedAt: '2026-11-25T16:45:00Z',
@@ -319,6 +352,7 @@ class PersistenceService {
         {
           id: 'model-1',
           projectId: 'proj-1',
+          modelKind: 'residential',
           name: 'lagos-residence.glb',
           format: 'GLB',
           size: 2480000,
@@ -333,6 +367,7 @@ class PersistenceService {
         {
           id: 'model-2',
           projectId: 'proj-2',
+          modelKind: 'office',
           name: 'abuja-office.obj',
           format: 'OBJ',
           size: 3120000,
@@ -347,6 +382,7 @@ class PersistenceService {
         {
           id: 'model-3',
           projectId: 'proj-3',
+          modelKind: 'apartment',
           name: 'portharcourt-apartment.glb',
           format: 'GLB',
           size: 2890000,
@@ -361,20 +397,20 @@ class PersistenceService {
       ]
       this.setItem(STORAGE_KEYS.MODELS, seedModels)
 
-      // Add seed activities
+      // Add seed activities (no analysis has been run yet for seeded projects)
       const now = new Date().toISOString()
       this.addActivity({
         id: 'act-1',
         projectId: 'proj-1',
-        type: 'analysis_completed',
-        description: 'Climate analysis completed for Modern Residential Building — Lekki',
+        type: 'project_created',
+        description: 'Modern Residential Building — Lekki created with demonstration 3D model',
         timestamp: now,
       })
       this.addActivity({
         id: 'act-2',
         projectId: 'proj-2',
-        type: 'analysis_completed',
-        description: 'Climate analysis completed for Two-Storey Office Building — Abuja',
+        type: 'project_created',
+        description: 'Two-Storey Office Building — Abuja created with demonstration 3D model',
         timestamp: now,
       })
       this.addActivity({

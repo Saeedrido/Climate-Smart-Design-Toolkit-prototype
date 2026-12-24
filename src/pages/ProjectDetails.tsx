@@ -13,6 +13,8 @@ import {
   Upload,
 } from 'lucide-react'
 import BuildingViewer from '@/components/models/BuildingViewer'
+import { deriveModelKind } from '@/utils/building-model'
+import { persistence } from '@/services/persistence.service'
 
 export default function ProjectDetails() {
   const { projects, models, activeProject, setActiveProject, addProject, updateProject, deleteProject } = useProject()
@@ -264,10 +266,12 @@ export default function ProjectDetails() {
       <Card padding="none">
         <div className="h-[500px] bg-neutral-100 rounded-t-lg border-b border-neutral-200 overflow-hidden">
           <BuildingViewer
-            mode="overall"
+            mode="normal"
+            modelKind={deriveModelKind(project, attachedModel)}
             building={project.buildingInfo}
             materials={project.materials}
             openings={project.openings}
+            analysisResult={persistence.getAnalysisResult(project.id)}
           />
         </div>
         <div className="p-4">

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useProject } from '@/contexts/ProjectContext'
 import { useAnalysis } from '@/contexts/AnalysisContext'
-import { persistence } from '@/services/persistence.service'
 import type { Recommendation } from '@/types'
 import { Card, Badge } from '@/components/common'
 import { Button } from '@/components/common/Button'
@@ -20,6 +20,14 @@ const CATEGORIES = ['All', 'solar', 'heat', 'ventilation', 'materials', 'orienta
 const STATUSES = ['All', 'pending', 'reviewed', 'resolved', 'dismissed'] as const
 
 const SIM_LABEL = 'Simulated — Demonstration Data'
+
+const MODE_LABELS: Record<string, string> = {
+  heat: 'Heat Analysis',
+  solar: 'Solar Radiation',
+  ventilation: 'Natural Ventilation',
+  normal: 'Normal Architectural View',
+  cooling: 'Cooling Energy',
+}
 
 const sevVariant: Record<string, 'default' | 'success' | 'warning' | 'danger' | 'info' | 'neutral'> = {
   low: 'default',
@@ -56,7 +64,7 @@ type RecommendationCardProps = {
   rec: Recommendation
   expanded: boolean
   onToggle: () => void
-  onHighlight: (surfaceId: string | undefined) => void
+  onInspect: (rec: Recommendation) => void
   updateRecommendationStatus: (id: string, status: Recommendation['status']) => void
 }
 
@@ -64,17 +72,10 @@ function RecommendationCard({
   rec,
   expanded,
   onToggle,
-  onHighlight,
+  onInspect,
   updateRecommendationStatus,
 }: RecommendationCardProps) {
-  const handleHighlight = () => {
-    onHighlight(rec.affectedSurfaceId)
-    if (rec.affectedSurfaceId) {
-      window.dispatchEvent(
-        new CustomEvent('highlight-surface', { detail: { surfaceId: rec.affectedSurfaceId } })
-      )
-    }
-  }
+  const handleInspect = () => onInspect(rec)
 
   return (
     <Card
@@ -102,12 +103,13 @@ function RecommendationCard({
         <p className="text-sm text-neutral-600 line-clamp-2">{rec.problem}</p>
         <div className="mt-3 flex items-center justify-between">
           <button
-            onClick={(e) => { e.stopPropagation(); handleHighlight() }}
+            onClick={(e) => { e.stopPropagation(); handleInspect() }}
             className="flex items-center gap-1 text-xs text-neutral-500 hover:text-navy-900"
-            title="Highlight affected surface in 3D viewer"
+            title="Open 3D viewer in the relevant analysis mode and highlight this surface"
           >
             <Eye className="w-3 h-3" />
-            <span>{rec.affectedComponent}</span>
+            <span>Inspect {rec.affectedComponent} in 3D viewer</span>
+            {rec.analysisMode && <Badge variant="neutral" className="text-[9px] ml-1">{MODE_LABELS[rec.analysisMode]}</Badge>}
           </button>
         </div>
       </div>
@@ -162,26 +164,27 @@ export default function Recommendations() {
   const { activeProject } = useProject()
   const {
     analysisResult,
+    analysisStatus,
+    isAnalysing,
+    progress,
     recommendations,
     updateRecommendationStatus,
     setHighlightedSurfaceId,
     highlightedSurfaceId,
-    setRecommendations,
+    loadProjectAnalysis,
+    runAnalysis,
   } = useAnalysis()
+  const navigate = useNavigate()
   const [sevFilter, setSevFilter] = useState('All')
   const [catFilter, setCatFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
   const [expanded, setExpanded] = useState<string | null>(null)
 
-  // Load persisted recommendations for active project on mount
+  // Load persisted analysis & recommendations for the active project
   useEffect(() => {
-    if (activeProject && recommendations.length === 0) {
-      const persisted = persistence.getRecommendations(activeProject.id)
-      if (persisted.length > 0) {
-        setRecommendations(persisted)
-      }
-    }
-  }, [activeProject, recommendations, setRecommendations])
+    loadProjectAnalysis(activeProject)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeProject?.id])
 
   const filtered = recommendations.filter((r) => {
     if (activeProject && r.projectId !== activeProject.id) return false
@@ -203,7 +206,7 @@ export default function Recommendations() {
     <div className="space-y-6">
       <div className="flex items-center gap-2">
         <button
-          onClick={() => {}}
+          onClick={() => navigate('/projects')}
           className="flex items-center gap-2 text-sm font-medium text-navy-700 hover:text-navy-900"
         >
           <ChevronLeft className="w-4 h-4" /> Back to Projects
@@ -214,18 +217,47 @@ export default function Recommendations() {
         <div>
           <h1 className="text-2xl font-bold text-navy-900">Design Recommendations</h1>
           <p className="text-neutral-500">
-            Contextual recommendations generated from your simulated climate analysis.
+            Contextual recommendations linked to simulated surface problems and room ventilation findings.
           </p>
         </div>
         <Button
           variant="primary"
           iconLeft={<Play className="w-4 h-4" />}
-          onClick={() => {}}
-          disabled={!activeProject}
+          isLoading={isAnalysing}
+          disabled={!activeProject || isAnalysing}
+          onClick={async () => {
+            if (!activeProject) return
+            setExpanded(null)
+            await runAnalysis(activeProject)
+            navigate('/climate-analysis')
+          }}
         >
-          Run Analysis & Generate
+          {isAnalysing ? 'Running Analysis...' : analysisStatus === 'completed' ? 'Re-run Analysis & Generate' : 'Run Analysis & Generate'}
         </Button>
       </div>
+
+      {isAnalysing && (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800" data-testid="analysis-progress">
+          <p className="font-semibold">{progress?.stage ?? 'Preparing building geometry'} — {progress?.percent ?? 0}%</p>
+          <div className="mt-2 h-2 bg-white rounded-full overflow-hidden">
+            <div className="h-full bg-blue-600 transition-all" style={{ width: `${progress?.percent ?? 0}%` }} />
+          </div>
+          <p className="mt-2 text-xs">{progress?.message}</p>
+        </div>
+      )}
+
+      {!isAnalysing && analysisStatus !== 'completed' && activeProject && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 flex flex-wrap items-center justify-between gap-3">
+          <span>No simulated analysis has been run for this project yet. Run analysis to generate contextual recommendations.</span>
+          <Button variant="outline" size="sm" onClick={async () => {
+            setExpanded(null)
+            await runAnalysis(activeProject)
+            navigate('/climate-analysis')
+          }}>
+            Run Climate Analysis
+          </Button>
+        </div>
+      )}
 
       {!activeProject && (
         <div className="text-center py-12">
@@ -251,13 +283,18 @@ export default function Recommendations() {
                   rec={rec}
                   expanded={expanded === rec.id}
                   onToggle={() => setExpanded(expanded === rec.id ? null : rec.id)}
-                  onHighlight={(surfaceId) => {
-                    setHighlightedSurfaceId(surfaceId ?? null)
-                    if (surfaceId) {
-                      window.dispatchEvent(
-                        new CustomEvent('highlight-surface', { detail: { surfaceId } })
-                      )
-                    }
+                  onInspect={(rec) => {
+                    setHighlightedSurfaceId(rec.affectedSurfaceId ?? null)
+                    const params = new URLSearchParams()
+                    if (rec.affectedSurfaceId) params.set('surface', rec.affectedSurfaceId)
+                    if (rec.analysisMode) params.set('mode', rec.analysisMode)
+                    const query = params.toString()
+                    window.dispatchEvent(
+                      new CustomEvent('highlight-surface', {
+                        detail: { surfaceId: rec.affectedSurfaceId, mode: rec.analysisMode },
+                      })
+                    )
+                    navigate(`/climate-analysis${query ? `?${query}` : ''}`)
                   }}
                   updateRecommendationStatus={updateRecommendationStatus}
                 />

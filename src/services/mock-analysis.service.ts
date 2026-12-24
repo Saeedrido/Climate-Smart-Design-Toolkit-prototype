@@ -1,6 +1,7 @@
 // Mock analysis service — deterministic simulated climate analysis
 // ISOLATED from UI components. Replaceable with real simulation engines later.
-// All results are labelled as simulated demonstration data.
+// All results are labelled as simulated demonstration data, never validated physics.
+
 import type {
   Project,
   AnalysisResult,
@@ -10,9 +11,14 @@ import type {
   VentilationResult,
   CoolingResult,
   Recommendation,
+  AnalysisStage,
+  AnalysisProgress,
+  ExposureLevel,
 } from '@/types'
+import { ANALYSIS_STAGES } from '@/utils/constants'
+import { buildSurfaceCatalog, solarExposureFor, type TimeOfDay } from '@/utils/building-model'
 
-// Deterministic seeded PRNG based on project ID
+// Deterministic seeded PRNG based on project ID + key
 function createSeededRandom(seed: string) {
   let hash = 0
   for (let i = 0; i < seed.length; i++) {
@@ -27,26 +33,16 @@ function createSeededRandom(seed: string) {
   }
 }
 
-type AnalysisStage =
-  | 'Reading building geometry'
-  | 'Loading location climate data'
-  | 'Analysing solar exposure'
-  | 'Estimating heat gain'
-  | 'Assessing ventilation opportunities'
-  | 'Estimating cooling demand'
-  | 'Generating recommendations'
+const STAGE_MESSAGES: Record<AnalysisStage, string> = {
+  'Preparing building geometry': 'Reading 3D model surfaces, floors, openings and orientation...',
+  'Loading location climate information': 'Loading illustrative climate baseline for the project location...',
+  'Analysing solar radiation': 'Estimating morning, midday, afternoon and evening solar exposure...',
+  'Estimating surface heat gain': 'Mapping simulated temperatures to facades, roof and entrance...',
+  'Assessing natural ventilation': 'Evaluating cross-ventilation paths and room airflow...',
+  'Estimating cooling energy': 'Estimating illustrative annual cooling demand and cost...',
+  'Generating design recommendations': 'Linking simulated findings to design recommendations...',
+}
 
-const STAGE_NAMES: AnalysisStage[] = [
-  'Reading building geometry',
-  'Loading location climate data',
-  'Analysing solar exposure',
-  'Estimating heat gain',
-  'Assessing ventilation opportunities',
-  'Estimating cooling demand',
-  'Generating recommendations',
-]
-
-// Climate baselines per Nigerian city (illustrative, simulated)
 const CITY_CLIMATE: Record<string, { avgTemp: number; solarIntensity: number }> = {
   Lagos: { avgTemp: 27.5, solarIntensity: 6.2 },
   Abuja: { avgTemp: 25.8, solarIntensity: 6.5 },
@@ -56,12 +52,43 @@ const CITY_CLIMATE: Record<string, { avgTemp: number; solarIntensity: number }> 
   Enugu: { avgTemp: 25.5, solarIntensity: 6.0 },
 }
 
-export interface AnalysisProgress {
-  stage: AnalysisStage
-  stageIndex: number
-  totalStages: number
-  percent: number
-  message: string
+const ORIENTATION_BASELINE: Record<string, { temp: number; exposure: ExposureLevel; factor: string; improvement: string }> = {
+  north: {
+    temp: 27,
+    exposure: 'low',
+    factor: 'North-facing surface is largely shaded from direct sun and receives indirect daylight only.',
+    improvement: 'Maintain existing shading and use a light-coloured exterior finish.',
+  },
+  east: {
+    temp: 31,
+    exposure: 'moderate',
+    factor: 'East-facing surface receives direct morning solar radiation.',
+    improvement: 'Consider vertical shading fins or deep reveals on east-facing openings.',
+  },
+  south: {
+    temp: 34,
+    exposure: 'high',
+    factor: 'South-facing surface receives strong midday solar radiation in the demonstration scenario.',
+    improvement: 'Use horizontal overhangs, light finishes, and shaded glazing.',
+  },
+  west: {
+    temp: 41,
+    exposure: 'extreme',
+    factor: 'This facade experiences substantial afternoon solar exposure in the demonstration scenario.',
+    improvement: 'Consider installing external vertical shading fins or adjustable louvers.',
+  },
+  roof: {
+    temp: 45,
+    exposure: 'extreme',
+    factor: 'Exposed roof receives direct solar radiation throughout the day.',
+    improvement: 'Consider a high-reflectance roof finish and appropriate roof insulation.',
+  },
+  horizontal: {
+    temp: 28,
+    exposure: 'low',
+    factor: 'Shaded canopy or ground-coupled surface remains relatively cool.',
+    improvement: 'No intervention needed; maintain the shading depth.',
+  },
 }
 
 export class MockAnalysisService {
@@ -71,130 +98,77 @@ export class MockAnalysisService {
     this.rng = createSeededRandom(projectId)
   }
 
-  // Run all 7 stages, returning progress updates + final result
+  getStages(): AnalysisStage[] {
+    return [...ANALYSIS_STAGES]
+  }
+
+  stageProgress(index: number): AnalysisProgress {
+    const total = ANALYSIS_STAGES.length
+    const percent = Math.round(((index + 1) / total) * 100)
+    const stage = ANALYSIS_STAGES[index]
+    return {
+      stage,
+      stageIndex: index,
+      totalStages: total,
+      percent,
+      message: STAGE_MESSAGES[stage],
+      completedStages: [...ANALYSIS_STAGES.slice(0, index + 1)],
+      estimatedSecondsRemaining: Math.max(0, Math.round((total - index - 1) * 0.45)),
+    }
+  }
+
   runAnalysis(
     project: Project,
     onProgress?: (progress: AnalysisProgress) => void,
   ): AnalysisResult {
-    // Stage 1: Reading building geometry
-    this._notify(onProgress, 0, 'Reading building geometry', 'Parsing 3D model geometry and identifying building surfaces...')
-
-    // Stage 2: Loading location climate data
-    this._notify(onProgress, 1, 'Loading location climate data', `Fetching simulated climate data for ${project.location.city}, ${project.location.state}...`)
-
-    // Stage 3: Analysing solar exposure
-    this._notify(onProgress, 2, 'Analysing solar exposure', 'Calculating solar radiation on each facade by orientation...')
-
-    // Stage 4: Estimating heat gain
-    this._notify(onProgress, 3, 'Estimating heat gain', 'Computing simulated surface temperatures and heat distribution...')
-
-    // Stage 5: Assessing ventilation opportunities
-    this._notify(onProgress, 4, 'Assessing ventilation opportunities', 'Evaluating cross-ventilation potential and airflow paths...')
-
-    // Stage 6: Estimating cooling demand
-    this._notify(onProgress, 5, 'Estimating cooling demand', 'Calculating monthly cooling energy requirements...')
-
-    // Stage 7: Generating recommendations
-    this._notify(onProgress, 6, 'Generating recommendations', 'Deriving contextual design recommendations from simulated results...')
-
-    const result = this.buildResult(project)
-
-    this._notify(onProgress, 6, 'Generating recommendations', 'All simulated analysis stages finished.', 100)
-
-    return result
+    ANALYSIS_STAGES.forEach((_, index) => {
+      onProgress?.(this.stageProgress(index))
+    })
+    return this.buildResult(project)
   }
 
-  private _notify(
-    onProgress: ((p: AnalysisProgress) => void) | undefined,
-    index: number,
-    stage: AnalysisStage,
-    message: string,
-    percent?: number,
-  ) {
-    if (!onProgress) return
-    const total = STAGE_NAMES.length
-    const p = percent ?? Math.round(((index + 1) / total) * 100)
-    onProgress({ stage, stageIndex: index, totalStages: total, percent: p, message })
+  private _surfaceTemp(
+    base: number,
+    surfaceId: string,
+    orientation: string,
+    floor: number,
+    project: Project,
+  ): number {
+    // Deterministic jitter per surface id so re-running the same configuration is identical
+    const surfaceRng = createSeededRandom(`${project.id}:${surfaceId}`)
+    const jitter = (surfaceRng() - 0.5) * 1.6
+    const floorBonus = orientation === 'south' || orientation === 'west' ? floor * 0.6 : floor * 0.15
+    const cityOffset = (CITY_CLIMATE[project.location.city]?.avgTemp ?? 27) - 27
+    const mat = project.materials
+    const roofAdjust = orientation === 'roof'
+      ? (mat.roofFinish === 'white-reflective' ? -2.5 : mat.roofFinish === 'dark-charcoal' ? 2 : 0)
+      : 0
+    const westAdjust = orientation === 'west' && mat.windowGlass === 'single-clear' ? 1.2 : 0
+    const shadeAdjust = orientation === 'south' && project.openings.externalShading ? -1.5 : 0
+    return Number((base + jitter + floorBonus + cityOffset + roofAdjust + westAdjust + shadeAdjust).toFixed(1))
   }
 
   private buildResult(project: Project): AnalysisResult {
     const rng = this.rng
     const city = CITY_CLIMATE[project.location.city] ?? CITY_CLIMATE.Lagos
     const wti = project.buildingInfo
-    const mat = project.materials
     const open = project.openings
+    const catalog = buildSurfaceCatalog(wti.floors)
 
-    // ---- Heat result ----
-    const baseTemp = city.avgTemp
-    const surfaces: SurfaceHeat[] = [
-      {
-        id: 'surface-north-wall',
-        name: 'North-Facing Wall (Shaded)',
-        orientation: 'north',
-        temperature: baseTemp - 3 + rng() * 2,
-        exposureLevel: 'low',
-        contributingFactor: 'Shaded from direct sun; receives indirect daylight only',
-        suggestedImprovement: 'Maintain existing shading; consider light-coloured finish',
-      },
-      {
-        id: 'surface-south-wall',
-        name: 'South-Facing Wall',
-        orientation: 'south',
-        temperature: baseTemp + 2 + rng() * 3,
-        exposureLevel: 'moderate',
-        contributingFactor: 'Moderate solar exposure during midday',
-        suggestedImprovement: 'Consider external shading or reflective finish',
-      },
-      {
-        id: 'surface-east-wall',
-        name: 'East-Facing Wall',
-        orientation: 'east',
-        temperature: baseTemp + 4 + rng() * 3,
-        exposureLevel: 'high',
-        contributingFactor: 'Morning sun exposure; heats up early in the day',
-        suggestedImprovement: 'Add vertical shading fins on east facade',
-      },
-      {
-        id: 'surface-west-wall',
-        name: 'West-Facing Wall',
-        orientation: 'west',
-        temperature: baseTemp + 7 + rng() * 4,
-        exposureLevel: 'extreme',
-        contributingFactor: 'Intense afternoon solar radiation; highest heat gain surface',
-        suggestedImprovement: 'Install external vertical shading fins or adjustable louvers',
-      },
-      {
-        id: 'surface-roof',
-        name: 'Exposed Roof Surface',
-        orientation: 'roof',
-        temperature: baseTemp + 9 + rng() * 4,
-        exposureLevel: 'extreme',
-        contributingFactor: 'Direct solar exposure all day; roof finish absorbs heat',
-        suggestedImprovement: 'High-reflectance roof finish + improved roof insulation + ventilated roof assembly',
-      },
-      {
-        id: 'surface-entrance',
-        name: 'Shaded Entrance Canopy',
-        orientation: 'horizontal',
-        temperature: baseTemp - 1 + rng() * 2,
-        exposureLevel: 'low',
-        contributingFactor: 'Deep overhang shades entrance throughout the day',
-        suggestedImprovement: 'Maintain overhang depth; consider extending slightly',
-      },
-    ]
-
-    // Adjust surface temps based on materials
-    const wallFactor = mat.externalWall === 'reinforced-concrete' ? 1.5 : 1.0
-    const roofFactor = mat.roofFinish === 'white-reflective' ? -2 : mat.roofFinish === 'dark-charcoal' ? 3 : 0
-    const glassFactor = mat.windowGlass === 'single-clear' ? 2 : mat.windowGlass === 'reflective' ? -1 : 0
-
-    surfaces.forEach((s) => {
-      if (s.orientation === 'roof') s.temperature += roofFactor
-      if (s.orientation === 'west') s.temperature += glassFactor
-      if (s.exposureLevel === 'extreme') s.temperature += wallFactor
-      // Re-derive exposure level from temperature
-      const t = s.temperature
-      s.exposureLevel = t < baseTemp + 1 ? 'low' : t < baseTemp + 4 ? 'moderate' : t < baseTemp + 8 ? 'high' : 'extreme'
+    const surfaces: SurfaceHeat[] = catalog.map((desc) => {
+      const baseline = ORIENTATION_BASELINE[desc.orientation]
+      const temperature = this._surfaceTemp(baseline.temp, desc.id, desc.orientation, desc.floor, project)
+      const exposure: ExposureLevel =
+        temperature >= 39 ? 'extreme' : temperature >= 34 ? 'high' : temperature >= 29 ? 'moderate' : 'low'
+      return {
+        id: desc.id,
+        name: desc.name,
+        orientation: desc.orientation,
+        temperature,
+        exposureLevel: exposure,
+        contributingFactor: baseline.factor,
+        suggestedImprovement: baseline.improvement,
+      }
     })
 
     const temps = surfaces.map((s) => s.temperature)
@@ -205,138 +179,170 @@ export class MockAnalysisService {
       averageTemperature: temps.reduce((a, b) => a + b, 0) / temps.length,
     }
 
-    // ---- Solar result ----
+    // Deterministic per-surface solar exposure by time of day
+    const surfaceSolar: Record<string, Record<TimeOfDay, number>> = {}
+    catalog.forEach((desc) => {
+      surfaceSolar[desc.id] = {
+        morning: Number((solarExposureFor(desc.orientation, 'morning') * (0.92 + rng() * 0.12)).toFixed(2)),
+        midday: Number((solarExposureFor(desc.orientation, 'midday') * (0.92 + rng() * 0.12)).toFixed(2)),
+        afternoon: Number((solarExposureFor(desc.orientation, 'afternoon') * (0.92 + rng() * 0.12)).toFixed(2)),
+        evening: Number((solarExposureFor(desc.orientation, 'evening') * (0.92 + rng() * 0.12)).toFixed(2)),
+      }
+    })
+
     const solarResult: SolarResult = {
-      dailyExposure: 5.2 + rng() * 2.5,
-      morningExposure: 3.1 + rng() * 1.5,
-      afternoonExposure: 6.8 + rng() * 2.0,
-      eveningExposure: 2.4 + rng() * 1.2,
-      sunPosition: { azimuth: 180, altitude: 65 },
-      shadowLength: 4.2 + rng() * 3,
+      dailyExposure: Number((5.2 + rng() * 2.2).toFixed(1)),
+      morningExposure: Number((3.1 + rng() * 1.2).toFixed(1)),
+      afternoonExposure: Number((6.8 + rng() * 1.8).toFixed(1)),
+      eveningExposure: Number((2.1 + rng() * 0.9).toFixed(1)),
+      sunPosition: { azimuth: 265, altitude: 32 },
+      shadowLength: Number((6.5 + rng() * 2).toFixed(1)),
       facadeExposure: {
-        north: 2.1 + rng(),
-        south: 4.5 + rng() * 2,
-        east: 5.2 + rng() * 2,
-        west: 7.8 + rng() * 2,
-        roof: 8.5 + rng() * 2,
+        north: surfaceSolar['facade-north-f0'].afternoon,
+        south: surfaceSolar['facade-south-f0'].midday,
+        east: surfaceSolar['facade-east-f0'].morning,
+        west: surfaceSolar['facade-west-f0'].afternoon,
+        roof: surfaceSolar['roof-main'].midday,
       },
     }
 
-    // ---- Ventilation result ----
-    const hasCrossVent = open.windowToWallRatio > 0.25 && open.externalShading
+    const floors = Math.max(1, wti.floors || 2)
+    const hasCrossVent = open.windowToWallRatio > 0.28 && open.numberOfOpenings >= 10
+    const roomNames = ['Living Room', 'Bedroom 2', 'Master Bedroom', 'Office Area']
+    const roomFindings = Array.from({ length: floors }, (_, f) => {
+      const good = hasCrossVent || f === 0
+      const room = roomNames[f % roomNames.length]
+      return {
+        room: f === 0 ? 'Living Room' : `${room} (Floor ${f + 1})`,
+        floor: f,
+        status: (good ? 'good' : 'limited') as 'good' | 'limited',
+        observation: good
+          ? `${f === 0 ? 'Living room' : room}: Good cross-ventilation potential through opposing openings.`
+          : `Bedroom 2 (Floor ${f + 1}): Limited airflow due to insufficient opening placement.`,
+        recommendation: good
+          ? 'Keep opposing operable windows unobstructed to maintain cross-ventilation.'
+          : 'Review window placement and consider additional operable openings where structurally and architecturally appropriate.',
+        affectedSurfaceId: `facade-${f % 2 === 0 ? 'west' : 'east'}-f${f}`,
+      }
+    })
+
+    const halfW = (wti.width || 10) / 2
+    const floorH = (wti.height || 7.5) / floors
     const ventilationResult: VentilationResult = {
-      airflowPaths: [
-        { id: 'path-1', start: { x: -6, y: 0, z: 0 }, end: { x: 6, y: 2, z: 0 }, speed: 1.8 },
-        { id: 'path-2', start: { x: -5, y: 3, z: -2 }, end: { x: 5, y: 3, z: 2 }, speed: 1.2 },
-      ],
-      inletMarkers: [
-        { id: 'inlet-1', position: { x: -6, y: 1, z: 0 }, type: 'inlet', room: 'Living Room' },
-        { id: 'inlet-2', position: { x: -6, y: 4, z: 0 }, type: 'inlet', room: 'Master Bedroom' },
-      ],
-      outletMarkers: [
-        { id: 'outlet-1', position: { x: 6, y: 1, z: 0 }, type: 'outlet', room: 'Living Room' },
-        { id: 'outlet-2', position: { x: 6, y: 4, z: 0 }, type: 'outlet', room: 'Master Bedroom' },
-      ],
-      crossVentilationOpportunities: hasCrossVent
-        ? ['Living room to master bedroom cross-ventilation via north-south openings']
-        : ['Limited cross-ventilation; consider adding operable windows on opposite facades'],
-      poorlyVentilatedSpaces: open.louvers ? [] : ['West-facing bedroom — limited airflow'],
-      averageAirflowSpeed: 1.5 + rng(),
-      windowRecommendations: [
-        'Increase operable window area on windward facade',
-        'Add high-level outlets to encourage stack ventilation',
-      ],
+      airflowPaths: Array.from({ length: floors }, (_, f) => ({
+        id: `path-f${f}`,
+        start: { x: -halfW - 4, y: f * floorH + 1.4, z: -2.5 },
+        end: { x: halfW + 4, y: f * floorH + 1.8, z: 2.5 },
+        speed: Number((1.1 + rng() * 0.9).toFixed(1)),
+      })),
+      inletMarkers: Array.from({ length: floors }, (_, f) => ({
+        id: `inlet-f${f}`,
+        position: { x: -halfW, y: f * floorH + 1.4, z: -1.5 },
+        type: 'inlet' as const,
+        room: roomFindings[f].room,
+      })),
+      outletMarkers: Array.from({ length: floors }, (_, f) => ({
+        id: `outlet-f${f}`,
+        position: { x: halfW, y: f * floorH + 1.8, z: 1.5 },
+        type: 'outlet' as const,
+        room: roomFindings[f].room,
+      })),
+      crossVentilationOpportunities: roomFindings.filter((r) => r.status === 'good').map((r) => r.observation),
+      poorlyVentilatedSpaces: roomFindings.filter((r) => r.status === 'limited').map((r) => r.room),
+      averageAirflowSpeed: Number((1.4 + rng() * 0.7).toFixed(1)),
+      windowRecommendations: roomFindings.filter((r) => r.status === 'limited').map((r) => r.recommendation),
     }
 
-    // ---- Cooling result ----
-    const baseDemand = wti.floorArea * 85 // kWh/year illustrative
+    const baseDemand = wti.floorArea * 82
     const coolingResult: CoolingResult = {
-      monthlyDemand: Array.from({ length: 12 }, () => baseDemand * (0.6 + rng() * 0.6)),
+      monthlyDemand: Array.from({ length: 12 }, () => Number((baseDemand * (0.6 + rng() * 0.6)).toFixed(0))),
       annualDemand: baseDemand,
-      estimatedCost: baseDemand * city.solarIntensity * 0.8, // illustrative NGN
+      estimatedCost: Number((baseDemand * city.solarIntensity * 0.8).toFixed(0)),
       electricityTariff: 209.5,
-      comfortScore: 62 + rng() * 20,
+      comfortScore: Number((62 + rng() * 20).toFixed(0)),
       improvedDesign: {
-        annualDemand: baseDemand * 0.72,
-        estimatedCost: baseDemand * 0.72 * city.solarIntensity * 0.8,
-        savings: baseDemand * 0.28,
+        annualDemand: Number((baseDemand * 0.72).toFixed(0)),
+        estimatedCost: Number((baseDemand * 0.72 * city.solarIntensity * 0.8).toFixed(0)),
+        savings: Number((baseDemand * 0.28).toFixed(0)),
       },
     }
 
     return {
       projectId: project.id,
-      mode: 'overall',
+      mode: 'normal',
       heat: heatResult,
       solar: solarResult,
       ventilation: ventilationResult,
       cooling: coolingResult,
+      surfaceSolar,
+      roomFindings,
       generatedAt: new Date().toISOString(),
       simulated: true,
     }
   }
 
-  // Generate recommendations from a completed analysis
   generateRecommendations(project: Project, result: AnalysisResult): Recommendation[] {
     const recs: Recommendation[] = []
     const now = new Date().toISOString()
     const heat = result.heat!
-    const vent = result.ventilation!
-    const cool = result.cooling!
+    const surfaceById = new Map(heat.surfaces.map((s) => [s.id, s]))
 
-    // West facade heat
-    const westSurface = heat.surfaces.find((s) => s.orientation === 'west')
-    if (westSurface && westSurface.exposureLevel === 'extreme') {
+    const west = surfaceById.get('facade-west-f0')
+    if (west && west.exposureLevel === 'extreme') {
       recs.push({
         id: `rec-${project.id}-west-heat`,
         projectId: project.id,
-        title: 'West facade receives excessive afternoon solar radiation',
-        problem: 'The west-facing facade has a simulated high solar exposure level, contributing to elevated indoor heat gain.',
+        title: 'West facade has high solar exposure',
+        problem: 'The west-facing facade has high solar exposure in the simulated afternoon scenario.',
         severity: 'high',
         category: 'solar',
-        affectedComponent: 'West-Facing Wall',
-        affectedSurfaceId: westSurface.id,
-        analysisEvidence: `Simulated surface temperature: ${westSurface.temperature.toFixed(1)}°C (exposure: extreme).`,
-        suggestedSolution: 'Install external vertical shading fins or adjustable louvers to reduce direct afternoon solar exposure.',
-        expectedBenefit: 'Potential reduction in solar heat entering through the affected facade.',
+        affectedComponent: 'West-Facing Facade',
+        affectedSurfaceId: west.id,
+        analysisMode: 'heat',
+        analysisEvidence: `Simulated surface temperature: ${west.temperature.toFixed(1)}°C (exposure: ${west.exposureLevel}).`,
+        suggestedSolution: 'Install vertical external shading fins or adjustable louvers.',
+        expectedBenefit: 'Reduced afternoon solar heat gain through the west facade.',
         priority: 1,
         status: 'pending',
         createdAt: now,
       })
     }
 
-    // Roof heat
-    const roofSurface = heat.surfaces.find((s) => s.orientation === 'roof')
-    if (roofSurface && roofSurface.exposureLevel === 'extreme') {
+    const roof = surfaceById.get('roof-main')
+    if (roof && roof.exposureLevel === 'extreme') {
       recs.push({
         id: `rec-${project.id}-roof-heat`,
         projectId: project.id,
-        title: 'Roof contributes significantly to building heat gain',
+        title: 'Roof has high heat exposure',
         problem: 'The exposed roof surface shows high simulated temperatures due to all-day solar exposure.',
         severity: 'high',
         category: 'materials',
-        affectedComponent: 'Roof',
-        affectedSurfaceId: roofSurface.id,
-        analysisEvidence: `Simulated roof temperature: ${roofSurface.temperature.toFixed(1)}°C (exposure: extreme).`,
-        suggestedSolution: 'Consider a high-reflectance roof finish, improved roof insulation, and an appropriate ventilated roof assembly.',
-        expectedBenefit: 'Lower roof surface temperature and reduced ceiling heat transfer.',
+        affectedComponent: 'Exposed Roof Surface',
+        affectedSurfaceId: roof.id,
+        analysisMode: 'heat',
+        analysisEvidence: `Simulated roof temperature: ${roof.temperature.toFixed(1)}°C (exposure: ${roof.exposureLevel}).`,
+        suggestedSolution: 'Consider a high-reflectance roof finish and appropriate roof insulation.',
+        expectedBenefit: 'Lower roof temperature and reduced heat transfer to top-floor rooms.',
         priority: 2,
         status: 'pending',
         createdAt: now,
       })
     }
 
-    // Ventilation
-    if (vent.poorlyVentilatedSpaces.length > 0) {
+    const limited = result.roomFindings?.find((r) => r.status === 'limited')
+    if (limited) {
       recs.push({
         id: `rec-${project.id}-ventilation`,
         projectId: project.id,
-        title: 'Limited natural ventilation in some rooms',
-        problem: 'Certain rooms have limited natural ventilation based on simulated airflow paths.',
+        title: `Limited natural ventilation: ${limited.room}`,
+        problem: limited.observation,
         severity: 'medium',
         category: 'ventilation',
-        affectedComponent: 'Windows & Openings',
-        analysisEvidence: `Average simulated airflow speed: ${vent.averageAirflowSpeed.toFixed(1)} m/s. Poorly ventilated: ${vent.poorlyVentilatedSpaces.join(', ')}.`,
-        suggestedSolution: 'Improve positioning of operable windows to encourage cross-ventilation. Assess whether additional openings are possible.',
+        affectedComponent: limited.room,
+        affectedSurfaceId: limited.affectedSurfaceId,
+        analysisMode: 'ventilation',
+        analysisEvidence: `Simulated average airflow speed: ${result.ventilation!.averageAirflowSpeed.toFixed(1)} m/s.`,
+        suggestedSolution: limited.recommendation,
         expectedBenefit: 'Improved indoor air quality and reduced reliance on mechanical cooling.',
         priority: 3,
         status: 'pending',
@@ -344,39 +350,22 @@ export class MockAnalysisService {
       })
     }
 
-    // Window-to-wall ratio
-    if (project.openings.windowToWallRatio > 0.4) {
+    const afternoonWest = result.surfaceSolar?.['facade-west-f0']?.afternoon ?? 0
+    if (afternoonWest > 0.75) {
       recs.push({
-        id: `rec-${project.id}-windows`,
+        id: `rec-${project.id}-solar-afternoon`,
         projectId: project.id,
-        title: 'Large unshaded window areas',
-        problem: 'The building has a high window-to-wall ratio with limited external shading.',
-        severity: 'medium',
+        title: 'Strong afternoon solar radiation on western facade',
+        problem: 'The western facade receives the strongest afternoon solar exposure in the demonstration scenario.',
+        severity: 'high',
         category: 'shading',
-        affectedComponent: 'Windows',
-        analysisEvidence: `Window-to-wall ratio: ${(project.openings.windowToWallRatio * 100).toFixed(0)}%.`,
-        suggestedSolution: 'Consider external shading devices, suitable glazing, and orientation-specific window design.',
-        expectedBenefit: 'Reduced solar heat gain through glazing.',
+        affectedComponent: 'West-Facing Facade',
+        affectedSurfaceId: 'facade-west-f0',
+        analysisMode: 'solar',
+        analysisEvidence: `Illustrative afternoon solar exposure index: ${(afternoonWest * 10).toFixed(1)} / 10.`,
+        suggestedSolution: 'Combine vertical fins, deep overhangs and reflective glazing on west-facing openings.',
+        expectedBenefit: 'Lower peak afternoon cooling load.',
         priority: 4,
-        status: 'pending',
-        createdAt: now,
-      })
-    }
-
-    // Cooling cost
-    if (cool.estimatedCost > 150000) {
-      recs.push({
-        id: `rec-${project.id}-cooling`,
-        projectId: project.id,
-        title: 'High estimated cooling energy demand',
-        problem: 'Simulated annual cooling energy demand is high relative to building size.',
-        severity: 'medium',
-        category: 'heat',
-        affectedComponent: 'Cooling System',
-        analysisEvidence: `Estimated annual cooling demand: ${cool.annualDemand.toFixed(0)} kWh; estimated cost ₦${cool.estimatedCost.toLocaleString()}.`,
-        suggestedSolution: 'Combine reflective roof, external shading, improved insulation, and natural ventilation to lower cooling load.',
-        expectedBenefit: 'Potential reduction in cooling energy consumption and electricity cost.',
-        priority: 5,
         status: 'pending',
         createdAt: now,
       })
@@ -384,10 +373,4 @@ export class MockAnalysisService {
 
     return recs
   }
-
-  getStages(): AnalysisStage[] {
-    return STAGE_NAMES
-  }
 }
-
-

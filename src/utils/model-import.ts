@@ -2,6 +2,7 @@
 // All models belong to a project; these helpers build realistic demonstration model records.
 
 import type { BuildingInfo, Materials, Openings, Project, UploadedModel } from '@/types'
+import type { ModelKind } from '@/utils/building-model'
 
 export const SUPPORTED_FORMATS = ['IFC', 'OBJ', 'GLB', 'GLTF', 'FBX', 'SKP', 'RVT']
 export const PARSEABLE_FORMATS = ['GLB', 'GLTF', 'OBJ']
@@ -26,6 +27,7 @@ export interface SampleModel {
   numberOfOpenings: number
   detectedSurfaces: number
   detectedOpenings: number
+  modelKind: ModelKind
 }
 
 export const SAMPLE_MODELS: SampleModel[] = [
@@ -49,6 +51,7 @@ export const SAMPLE_MODELS: SampleModel[] = [
     numberOfOpenings: 12,
     detectedSurfaces: 18,
     detectedOpenings: 12,
+    modelKind: 'residential',
   },
   {
     id: 'sample-2',
@@ -70,6 +73,7 @@ export const SAMPLE_MODELS: SampleModel[] = [
     numberOfOpenings: 18,
     detectedSurfaces: 22,
     detectedOpenings: 18,
+    modelKind: 'office',
   },
   {
     id: 'sample-3',
@@ -91,6 +95,7 @@ export const SAMPLE_MODELS: SampleModel[] = [
     numberOfOpenings: 15,
     detectedSurfaces: 26,
     detectedOpenings: 15,
+    modelKind: 'apartment',
   },
 ]
 
@@ -109,9 +114,17 @@ export function createModelFromFile(
   const format = getFileExtension(file)
   const floors = Math.max(1, project.buildingInfo.floors || 2)
   const openings = Math.max(4, project.openings.numberOfOpenings || floors * 6)
+  const kind: ModelKind =
+    project.buildingInfo.buildingType?.toLowerCase().includes('office') ||
+    project.buildingInfo.buildingType?.toLowerCase().includes('commercial')
+      ? 'office'
+      : project.buildingInfo.floors && project.buildingInfo.floors >= 3
+        ? 'apartment'
+        : 'residential'
   return {
     id: generateModelId(),
     projectId: project.id,
+    modelKind: kind,
     name: file.name,
     format,
     size: file.size,
@@ -133,6 +146,7 @@ export function createModelFromSample(sample: SampleModel, projectId: string): U
   return {
     id: generateModelId(),
     projectId,
+    modelKind: sample.modelKind,
     name: `${sample.name}.glb`,
     format: 'GLB',
     size: 2450000,

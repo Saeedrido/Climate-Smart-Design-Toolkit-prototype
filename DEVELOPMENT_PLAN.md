@@ -2,7 +2,7 @@
 # Climate-Smart Design Toolkit
 
 **Version:** 1.0  
-**Status:** Phase 9 — Final QA and documentation (COMPLETE)  
+**Status:** Phase 10 — Corrective 3D viewer & analysis workflow (COMPLETE)  
 **Stack:** React 18 + TypeScript + Vite + Tailwind CSS + Three.js / React Three Fiber + React Router + React Hook Form + Zod + jspdf + Lucide React + localStorage persistence
 
 ---
@@ -236,6 +236,41 @@ Each phase must be: implemented → tested → linted → built → committed �
 - [x] Documentation complete (PRD, DEVELOPMENT_PLAN, ARCHITECTURE, README)
 
 **Commit:** `feat: final QA and documentation`
+
+---
+
+### PHASE 10: Corrective 3D viewer & climate analysis workflow (COMPLETE)
+
+**Root causes fixed:**
+- Duplicate overlapping wall geometry / z-fighting in BuildingViewer (WallWithOpenings + full opaque BuildingSurfaceMesh at same position) → replaced with single analysable meshes per facade using real openings via THREE.Shape extrude geometry.
+- No camera controls; crude flat-box geometry; no balcony/canopy/columns/wood/framing → rebuilt as modular reusable components (BuildingViewer, BuildingFloor, ExteriorWall via wall-with-openings, Roof pitched/flat, Window with frames/mullions/shading, Door with canopy, Balcony, BuildingSurface, ThermalMaterial, SolarOverlay, AirflowVisualization) with three distinct models (residential, office, apartment).
+- Heat map not gated by analysis: hardcoded SURFACE_DATA fallback, mode buttons always unlocked, AnalysisContext had no analysisStatus/persistence/staged progress, surface ID mismatch between mock service and viewer → rewrote AnalysisContext with explicit analysisStatus (not_started/processing/completed/failed), persisted AnalysisResult per project, async staged progress with error/retry; aligned deterministic surface IDs (roof-main, facade-*-f0..n, entrance, balcony, ground-slab) across mock-analysis.service.ts, BuildingViewer, ClimateAnalysis; continuous temperature-to-colour interpolation; solar/ventilation visualisation tied to same building.
+- Seed data had analysed status / analysis_completed activities → changed seeded projects to not_started (analysis not run), project-created activities only.
+
+**Tasks:**
+- [x] Refactor BuildingViewer into reusable architectural Three.js components with OrbitControls, camera presets/reset/zoom, shadows, responsive sizing, WebGL fallback, material disposal, surface meshes coloured only from completed analysis.
+- [x] Align deterministic surface IDs across mock-analysis.service.ts, BuildingViewer, ClimateAnalysis; continuous temperature-to-colour interpolation; solar/ventilation visualisation tied to the same building.
+- [x] Add explicit analysisStatus (not_started, processing, completed, failed) and persisted per-project AnalysisResult in types, persistence.service, AnalysisContext; async/staged runAnalysis with progress, error, retry; seeded projects start not_started.
+- [x] Rewrite ClimateAnalysis status-driven UI: confirmation dialog, progress stages/percentage/completed list/ETA, locked modes before completion, normal/heat/solar/ventilation/cooling after completion, thermal legend + surface inspection/reset, Morning/Midday/Afternoon/Evening sun and shadows, ventilation floor/show-hide airflow/inspection, success banner.
+- [x] Link Recommendations to analysis surface IDs and viewer modes/highlight; wire Run Analysis & Generate and status handling in ProjectDetails and other callers.
+- [x] Update PRD.md and DEVELOPMENT_PLAN.md for explicit analysis status and visualisation requirements.
+- [x] Run tsc --noEmit (0 errors) and vite build (success); test full Task 10 scenario via Playwright (unanalysed → normal building → Run Analysis → progress → completion → heat map → click west facade → temperature details → solar mode → change time → sun/shadows change → ventilation mode → animated airflow → normal view → refresh → analysis persists; second never-analysed project starts normal).
+- [x] Commit descriptively and push to origin/main; verify remote hash.
+
+**Acceptance Criteria:**
+- [x] tsc --noEmit: 0 errors
+- [x] vite build: success
+- [x] Unanalysed project shows normal 3D building, no thermal colours/results, modes locked, status not_started
+- [x] Run Climate Analysis → confirmation dialog → staged progress UI → completion → same building transforms to heat map
+- [x] Distinct roof/facade/surface colours; click surface → temperature/exposure/factor/improvement
+- [x] Solar mode: Morning/Midday/Afternoon/Evening update sun, shadows, exposure
+- [x] Ventilation mode: animated airflow particles, inlet/outlet markers, floor selection, room findings
+- [x] Analysis completes → refresh → completed analysis persists; inspection still available
+- [x] Second never-analysed project starts normal with locked modes
+- [x] Recommendations open viewer in relevant mode and highlight surface
+- [x] Commit pushed to origin/main; remote hash verified
+
+**Commit:** `feat: corrective 3D viewer and analysis workflow with explicit analysis status`
 
 ---
 

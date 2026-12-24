@@ -116,38 +116,41 @@ Climate-Smart Design Toolkit is an architectural climate analysis platform that 
 - FR-5.10: Allow manual correction of auto-detected information.
 
 ### FR-6: 3D Building Viewer
-- FR-6.1: Interactive Three.js / React Three Fiber viewer.
-- FR-6.2: Rotatable, zoomable, pannable, inspectable, viewable from different angles.
-- FR-6.3: Realistic architectural building model with multiple floors, windows, walls, roof, architectural details.
-- FR-6.4: Capable of displaying different analysis visualisation modes (heat, solar, ventilation, cooling).
-- FR-6.5: Sample residential building with modern Nigerian architectural design.
+- FR-6.1: Interactive Three.js / React Three Fiber viewer with OrbitControls (rotate, zoom, pan) and a perspective camera.
+- FR-6.2: Ambient + directional sunlight with contact shadows, environment background, responsive canvas, camera framed and centered on the building.
+- FR-6.3: Viewer control toolbar: Reset camera, Zoom in/out, and camera presets (Front, Side, Top, Isometric).
+- FR-6.4: Realistic architectural building models (procedural Three.js geometry — no flat illustrations or unverified external URLs): modern two-storey Nigerian residence, contemporary office building, modern apartment building; each with ground/first floors, roof structure, exterior walls, visible glazed windows with frames, main entrance with canopy, balcony, overhangs, columns and slabs; realistic concrete/plaster/dark roof/glass/aluminium/wood materials.
+- FR-6.5: Reusable components: BuildingModel, BuildingFloor, ExteriorWall, Roof, Window, Door, Balcony, BuildingSurface, ThermalMaterial, SolarOverlay, AirflowVisualization, BuildingViewer; each analysable surface is its own mesh with a deterministic surface ID.
+- FR-6.6: At least three genuinely different selectable demonstration models (residential, office, apartment), selectable when creating or uploading a demonstration project.
+- FR-6.7: WebGL fallback message when hardware acceleration is unavailable; geometries and materials disposed on unmount to avoid memory leaks.
+- FR-6.8: Building surfaces are coloured with normal architectural materials by default; thermal/solar/airflow overlays are applied ONLY after a simulated analysis completes.
 
 ### FR-7: Climate Analysis Workspace
-- FR-7.1: Large interactive 3D building viewer.
-- FR-7.2: Analysis mode selectors: Overall View, Heat Analysis, Solar Radiation, Natural Ventilation, Cooling Energy.
-- FR-7.3: Heat Analysis — blue-to-red thermal colour scale (dark blue cool → red hot), non-uniform surface temperatures, temperature legend, min/max/average temperature, selected surface details, heat exposure severity.
-- FR-7.4: Surface inspection side panel: name, orientation, simulated temperature, exposure level, contributing factor, suggested improvement.
-- FR-7.5: Solar Radiation — solar intensity legend, daily exposure estimate, morning/afternoon/evening controls, sun position controls, shadow visualisation, facade exposure comparison, sun movement simulation with updating shadows.
-- FR-7.6: Natural Ventilation — animated airflow (particles/arrows/streamlines), blue/cyan paths, direction indicators, inlet/outlet markers, window opening indicators, ventilation performance indicators, cross-ventilation opportunities, poorly ventilated spaces, window opening recommendations, airflow speed, interactive floor selection.
-- FR-7.7: Cooling Energy — estimated cooling demand, monthly/annual cooling energy, electricity consumption, cooling cost, temperature comfort indicators, electricity tariff configurable in NGN/kWh, monthly energy charts, current vs improved design comparison, all values labelled as simulated estimates.
+- FR-7.1: Large interactive 3D building viewer (same model as the project viewer).
+- FR-7.2: Analysis mode selectors after completion: Normal Architectural View, Heat Analysis, Solar Radiation, Natural Ventilation, Cooling Energy. Before completion, non-normal modes are locked/unavailable with an explanation, and a visible analysis status indicator is shown.
+- FR-7.3: Explicit analysis status state machine: not_started (default), processing, completed, failed. Status is persisted per project; a never-analysed project starts at not_started and shows normal materials with no thermal colours, heat map, solar overlay, or airflow.
+- FR-7.4: Heat Analysis — continuous dark-blue → cyan → green → yellow → orange → red temperature-to-colour interpolation; distinct simulated temperature per surface (e.g. north ~27°C blue, east ~31°C green, south ~34°C yellow, west ~41°C orange/red, roof ~45°C red, shaded entrance ~28°C cyan); deterministic surface IDs (roof-main, facade-west, facade-east, facade-north, facade-south, entrance, balcony); surface inspection click showing name, simulated temperature, exposure level, cause/observation, recommended improvement, plus reset selection.
+- FR-7.5: Solar Radiation — depends on completed analysis; solar exposure colours, sun direction/position, building shadows, intensity legend; time controls Morning, Midday, Afternoon, Evening; changing time visibly updates directional lighting, shadows, and illustrative exposure (western facade stronger in afternoon).
+- FR-7.6: Natural Ventilation — depends on completed analysis; animated Three.js particles, directional airflow lines/arrows, blue/cyan window inlet and outlet markers; controls to show/hide airflow, change floor, and inspect ventilation conditions; findings linked to simulated results (e.g. "Living room: Good cross-ventilation potential.", "Bedroom 2: Limited airflow due to insufficient opening placement.").
+- FR-7.7: Cooling Energy — estimated cooling demand, monthly/annual cooling energy, electricity consumption, cooling cost, comfort indicators, electricity tariff configurable in NGN/kWh, monthly energy charts, current vs improved design comparison, all values labelled as simulated estimates.
 
 ### FR-8: Run Analysis Workflow
-- FR-8.1: Prominent "Run Climate Analysis" button.
-- FR-8.2: Validates required project information before running.
-- FR-8.3: Confirmation dialog on click.
-- FR-8.4: Analysis progress interface with staged progress.
-- FR-8.5: Simulated stages: reading geometry, loading climate data, analysing solar exposure, estimating heat gain, assessing ventilation, estimating cooling demand, generating recommendations.
-- FR-8.6: Completion status, generated simulated results, navigation to results dashboard.
+- FR-8.1: Prominent "Run Climate Analysis" button (disabled during analysis).
+- FR-8.2: Validates required project information and model availability before running; error and retry state on failure.
+- FR-8.3: Confirmation dialog on click before starting the simulated analysis.
+- FR-8.4: Attractive analysis progress interface with stages, percentage, current/completed stage list, loading animation, and estimated completion indicator.
+- FR-8.5: Simulated stages: Preparing building geometry, Loading location climate information, Analysing solar radiation, Estimating surface heat gain, Assessing natural ventilation, Estimating cooling energy, Generating design recommendations.
+- FR-8.6: On completion, sets status completed, persists results and recommendations to localStorage, activates visualisation modes, shows a success banner.
 - FR-8.7: Deterministic results for same project configuration; different configurations produce different results.
-- FR-8.8: Dedicated mock analysis service (isolated from UI components).
+- FR-8.8: Dedicated mock analysis service (isolated from UI components); all numerical results clearly labelled "Simulated — Demonstration Data".
 
 ### FR-9: Design Recommendations
 - FR-9.1: Dedicated page showing contextual recommendations from simulated analysis.
-- FR-9.2: Each recommendation: title, problem, severity, affected component, analysis evidence, suggested solution, expected benefit, priority, implementation status.
+- FR-9.2: Each recommendation: title, problem, severity, affected component, analysis evidence, suggested solution, expected benefit, priority, implementation status, linked analysis mode and affected surface ID.
 - FR-9.3: Actions: mark as reviewed, mark as resolved, dismiss, filter by severity, filter by category, view affected surface.
-- FR-9.4: Clicking a recommendation highlights the corresponding surface/room in the 3D viewer.
+- FR-9.4: Clicking a recommendation opens the 3D viewer in the relevant analysis mode and highlights the affected surface/room.
 - FR-9.5: Overall building performance summary.
-- FR-9.6: Deterministic rules based on simulated analysis (not random).
+- FR-9.6: Deterministic rules based on simulated analysis (not random); "Run Analysis & Generate" runs the simulated analysis then navigates to results.
 
 ### FR-10: Project Comparison
 - FR-10.1: Compare at least two design configurations (Design A, Design B).
@@ -171,11 +174,12 @@ Climate-Smart Design Toolkit is an architectural climate analysis platform that 
 
 ### FR-14: Sample Demonstration Projects
 - FR-14.1: At least three seeded projects:
-  1. Modern Residential Building – Lekki, Lagos (completed analysis)
-  2. Two-Storey Office Building – Abuja (completed analysis)
-  3. Residential Apartment – Port Harcourt (pending analysis / uploaded model awaiting review)
-- FR-14.2: At least one project with completed heat maps, solar exposure, ventilation, cooling energy, and several recommendations.
-- FR-14.3: Application must not look empty when first opened.
+  1. Modern Residential Building – Lekki, Lagos (model uploaded, analysis not started)
+  2. Two-Storey Office Building – Abuja (model uploaded, analysis not started)
+  3. Residential Apartment – Port Harcourt (model uploaded, analysis not started)
+- FR-14.2: Each seeded project maps to a distinct demonstration model (residential, office, apartment).
+- FR-14.3: No project has a completed analysis by default; all start at not_started with normal architectural materials.
+- FR-14.4: Application must not look empty when first opened.
 
 ### FR-15: Persistence & Integration
 - FR-15.1: Persist demonstration projects and user changes (page refresh does not reset data).

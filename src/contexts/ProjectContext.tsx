@@ -14,6 +14,7 @@ interface ProjectContextType {
   addModel: (model: UploadedModel) => void
   updateModel: (id: string, updates: Partial<UploadedModel>) => void
   deleteModel: (id: string) => void
+  refreshProjects: () => void
   isLoaded: boolean
 }
 
@@ -68,8 +69,10 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     persistence.updateProject(model.projectId, {
       modelId: model.id,
       modelUrl: model.url,
+      modelKind: model.modelKind,
       analysisStatus: 'ready',
     })
+    persistence.clearAnalysisResult(model.projectId)
     persistence.addActivity({
       id: `act-${Date.now()}`,
       projectId: model.projectId,
@@ -100,6 +103,10 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     setProjects(persistence.getProjects())
   }, [])
 
+  const refreshProjects = useCallback(() => {
+    setProjects(persistence.getProjects())
+  }, [])
+
   return (
     <ProjectContext.Provider value={{
       projects,
@@ -112,6 +119,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
       addModel,
       updateModel,
       deleteModel,
+      refreshProjects,
       isLoaded,
     }}>
       {children}
