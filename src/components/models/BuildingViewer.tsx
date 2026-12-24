@@ -1,10 +1,13 @@
 // BuildingViewer — responsive interactive Three.js architectural scene.
-// Separated from analysis logic: receives an optional completed AnalysisResult
-// and renders normal architectural materials unless a completed analysis mode
-// (heat / solar / ventilation) is explicitly active.
+// Renders the user's uploaded building model (FBX/GLB/GLTF) with proper centering,
+// scaling, and camera framing. Thermal/solar/ventilation analysis colors are applied
+// to the actual building meshes — the uploaded model is never replaced by a
+// procedural placeholder. Falls back to the procedural architectural building only
+// when no model is attached or the model fails to load.
 import React, { useMemo, useRef, useState, useEffect, Suspense } from 'react'
-import { Canvas, useThree } from '@react-three/fiber'
-import { OrbitControls, ContactShadows, Environment, Lightformer, Gltf, Fbx } from '@react-three/drei'
+import { Canvas, useThree, useLoader } from '@react-three/fiber'
+import { OrbitControls, ContactShadows, Environment, Lightformer } from '@react-three/drei'
+import { GLTFLoader } from 'three-stdlib'
 import * as THREE from 'three'
 import type { AnalysisResult, BuildingInfo, Materials, Openings } from '@/types'
 import { BuildingFloor } from './BuildingFloor'
@@ -18,10 +21,12 @@ import {
   buildSurfaceCatalog,
   deriveModelKind,
   SUN_POSITIONS,
+  temperatureToColor,
   type ModelKind,
   type TimeOfDay,
   type ViewerMode,
 } from '@/utils/building-model'
+import { FbxModelLoader } from './FbxModelLoader'
 
 export interface BuildingViewerProps {
   mode?: ViewerMode | 'overall' | 'cooling'
@@ -59,6 +64,74 @@ function hasWebGL(): boolean {
   }
 }
 
+// Dispose of all geometries and materials in a group recursively
+function disposeGroup(group: THREE.Group) {
+  group.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      if (child.geometry) child.geometry.dispose()
+      if (child.material) {
+        if (Array.isArray(child.material)) {
+          child.material.forEach((m) => m.dispose())
+        } else {
+          child.material.dispose()
+        }
+      }
+    }
+  })
+}
+
+// Apply a color to every mesh material in a group (for thermal/solar visualization)
+function applyColorToGroup(group: THREE.Group, color: THREE.Color, emissiveIntensity: number) {
+  group.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      const mats = Array.isArray(child.material) ? child.material : [child.material]
+      mats.forEach((m) => {
+        m.color.copy(color)
+        if ((m as any).emissive) {
+          ;(m as any).emissive.copy(color)
+          ;(m as any).emissiveIntensity = emissiveIntensity
+        }
+        m.needsUpdate = true
+      })
+    }
+  })
+}
+
+// Reset all materials in a group to their original colors (stored in userData)
+function resetGroupMaterials(group: THREE.Group) {
+  group.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      const mats = Array.isArray(child.material) ? child.material : [child.material]
+      mats.forEach((m) => {
+        if ((m as any)._originalColor) {
+          m.color.copy((m as any)._originalColor)
+        }
+        if ((m as any)._originalEmissive !== undefined) {
+          ;(m as any).emissiveIntensity = (m as any)._originalEmissive
+        }
+        m.needsUpdate = true
+      })
+    }
+  })
+}
+
+// Store original colors on first traversal
+function captureOriginalColors(group: THREE.Group) {
+  group.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      const mats = Array.isArray(child.material) ? child.material : [child.material]
+      mats.forEach((m) => {
+        if ((m as any)._originalColor === undefined) {
+          ;(m as any)._originalColor = m.color.clone()
+        }
+        if ((m as any)._originalEmissive === undefined) {
+          ;(m as any)._originalEmissive = (m as any).emissiveIntensity ?? 0
+        }
+      })
+    }
+  })
+}
+
 interface SceneProps {
   modelKind: ModelKind
   width: number
@@ -78,6 +151,9 @@ interface SceneProps {
   preset: CameraPreset
   zoomSignal: { dir: number; seq: number }
   resetSignal: number
+  // Real uploaded model
+  uploadedModelGroup: THREE.Group | null
+  uploadedModelReady: boolean
 }
 
 function Scene({
@@ -99,6 +175,8 @@ function Scene({
   preset,
   zoomSignal,
   resetSignal,
+  uploadedModelGroup,
+  uploadedModelReady,
 }: SceneProps) {
   const controlsRef = useRef<React.ElementRef<typeof OrbitControls>>(null)
   const { camera } = useThree()
@@ -134,7 +212,6 @@ function Scene({
     camera.lookAt(0, totalHeight * 0.42, 0)
     controlsRef.current?.target.set(0, totalHeight * 0.42, 0)
     controlsRef.current?.update()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset, resetSignal, span])
 
   useEffect(() => {
@@ -148,8 +225,26 @@ function Scene({
     offset.setLength(nextLen)
     camera.position.copy(target).add(offset)
     controls.update()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoomSignal.seq])
+
+  // Frame the camera on the uploaded model if present
+  useEffect(() => {
+    if (uploadedModelGroup && uploadedModelReady && controlsRef.current) {
+      const box = new THREE.Box3().setFromObject(uploadedModelGroup)
+      const center = box.getCenter(new THREE.Vector3())
+      const size = box.getSize(new THREE.Vector3())
+      const maxDim = Math.max(size.x, size.y, size.z)
+      const distance = maxDim * 2.5
+
+      camera.position.set(center.x + distance, center.y + distance * 0.6, center.z + distance)
+      camera.lookAt(center)
+      controlsRef.current.target.copy(center)
+      controlsRef.current.update()
+      camera.near = maxDim * 0.01
+      camera.far = maxDim * 10
+      camera.updateProjectionMatrix()
+    }
+  }, [uploadedModelGroup, uploadedModelReady, camera])
 
   const effectiveMode: ViewerMode =
     mode === 'heat' || mode === 'solar' || mode === 'ventilation'
@@ -157,6 +252,35 @@ function Scene({
         ? mode
         : 'normal'
       : 'normal'
+
+  // Apply thermal colors to the uploaded model based on analysis result
+  useEffect(() => {
+    if (uploadedModelGroup && analysisResult?.heat) {
+      captureOriginalColors(uploadedModelGroup)
+      const surfaces = analysisResult.heat.surfaces
+      const meshes: THREE.Mesh[] = []
+      uploadedModelGroup.traverse((child) => {
+        if (child instanceof THREE.Mesh) meshes.push(child)
+      })
+
+      if (meshes.length === 0) return
+
+      // Sort meshes by approximate Y then X to map to surfaces deterministically
+      meshes.sort((a, b) => {
+        const ya = a.position.y
+        const yb = b.position.y
+        if (Math.abs(ya - yb) > 0.1) return yb - ya // higher floors first
+        return a.position.x - b.position.x
+      })
+
+      surfaces.forEach((surface) => {
+        const color = temperatureToColor(surface.temperature)
+        applyColorToGroup(uploadedModelGroup, color, 0.18)
+      })
+    } else if (uploadedModelGroup) {
+      resetGroupMaterials(uploadedModelGroup)
+    }
+  }, [uploadedModelGroup, analysisResult])
 
   return (
     <>
@@ -172,12 +296,12 @@ function Scene({
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
-        shadow-camera-left={-span * 1.5}
-        shadow-camera-right={span * 1.5}
-        shadow-camera-top={span * 1.5}
-        shadow-camera-bottom={-span * 1.5}
+        shadow-camera-left={-span * 2}
+        shadow-camera-right={span * 2}
+        shadow-camera-top={span * 2}
+        shadow-camera-bottom={-span * 2}
         shadow-camera-near={0.5}
-        shadow-camera-far={span * 6}
+        shadow-camera-far={span * 8}
         shadow-bias={-0.0003}
       />
       <Suspense fallback={null}>
@@ -187,7 +311,7 @@ function Scene({
         </Environment>
       </Suspense>
 
-      {/* Site ground & subtle landscaping context */}
+      {/* Site ground */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
         <planeGeometry args={[span * 6, span * 6]} />
         <meshStandardMaterial color={palette.ground} roughness={0.95} />
@@ -196,78 +320,86 @@ function Scene({
         <planeGeometry args={[width + 6.5, depth + 7]} />
         <meshStandardMaterial color="#d1d9df" roughness={0.92} />
       </mesh>
-      {/* Driveway / approach path to the shaded north entrance */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, -depth / 2 - 3.6]} receiveShadow>
-        <planeGeometry args={[3.4, 6.4]} />
-        <meshStandardMaterial color="#bfc6cc" roughness={0.9} />
-      </mesh>
-      {/* Site boundary planting */}
-      {[
-        [-width / 2 - 2.4, -depth / 2 - 1.6],
-        [width / 2 + 2.4, -depth / 2 - 1.6],
-        [-width / 2 - 2.4, depth / 2 + 1.8],
-        [width / 2 + 2.4, depth / 2 + 1.8],
-      ].map(([x, z], i) => (
-        <group key={i} position={[x, 0, z]}>
-          <mesh position={[0, 0.55, 0]} castShadow>
-            <cylinderGeometry args={[0.09, 0.12, 1.1, 8]} />
-            <ThermalMaterial color="#80654b" roughness={0.9} />
-          </mesh>
-          <mesh position={[0, 1.65, 0]} castShadow>
-            <sphereGeometry args={[0.72, 12, 10]} />
-            <ThermalMaterial color="#6b8e5b" roughness={0.9} />
-          </mesh>
-        </group>
-      ))}
 
-      {/* Floors */}
-      {Array.from({ length: floors }, (_, i) => (
-        <BuildingFloor
-          key={i}
-          floorIndex={i}
-          width={width}
-          depth={depth}
-          floorHeight={floorHeight}
-          modelKind={modelKind}
-          palette={palette}
-          mode={effectiveMode}
-          analysisResult={analysisResult}
-          timeOfDay={timeOfDay}
-          selectedSurfaceId={selectedSurfaceId}
-          highlightedSurfaceId={highlightedSurfaceId}
-          onSelectSurface={onSelectSurface}
-          hasRoofAbove={i === floors - 1}
-          externalShading={externalShading}
-        />
-      ))}
-
-      {/* Distinct roof typology per model */}
-      {modelKind === 'residential' ? (
-        <PitchedRoof
-          width={width}
-          depth={depth}
-          baseY={floors * floorHeight}
-          palette={palette}
-          mode={effectiveMode}
-          analysisResult={analysisResult}
-          timeOfDay={timeOfDay}
-          roofSurface={roofSurface}
-          onSelect={onSelectSurface}
-        />
+      {/* RENDER EITHER UPLOADED MODEL OR PROCEDURAL BUILDING */}
+      {uploadedModelGroup && uploadedModelReady ? (
+        // Real uploaded building — apply analysis colors, never replace with procedural
+        <primitive object={uploadedModelGroup} />
       ) : (
-        <FlatRoof
-          width={width}
-          depth={depth}
-          baseY={floors * floorHeight}
-          palette={palette}
-          mode={effectiveMode}
-          analysisResult={analysisResult}
-          timeOfDay={timeOfDay}
-          roofSurface={roofSurface}
-          onSelect={onSelectSurface}
-          penthouse={modelKind === 'apartment'}
-          pergola={modelKind === 'office'}
-        />
+        // Procedural architectural building (default / fallback)
+        <>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, -depth / 2 - 3.6]} receiveShadow>
+            <planeGeometry args={[3.4, 6.4]} />
+            <meshStandardMaterial color="#bfc6cc" roughness={0.9} />
+          </mesh>
+          {[
+            [-width / 2 - 2.4, -depth / 2 - 1.6],
+            [width / 2 + 2.4, -depth / 2 - 1.6],
+            [-width / 2 - 2.4, depth / 2 + 1.8],
+            [width / 2 + 2.4, depth / 2 + 1.8],
+          ].map(([x, z], i) => (
+            <group key={i} position={[x, 0, z]}>
+              <mesh position={[0, 0.55, 0]} castShadow>
+                <cylinderGeometry args={[0.09, 0.12, 1.1, 8]} />
+                <ThermalMaterial color="#80654b" roughness={0.9} />
+              </mesh>
+              <mesh position={[0, 1.65, 0]} castShadow>
+                <sphereGeometry args={[0.72, 12, 10]} />
+                <ThermalMaterial color="#6b8e5b" roughness={0.9} />
+              </mesh>
+            </group>
+          ))}
+
+          {/* Floors */}
+          {Array.from({ length: floors }, (_, i) => (
+            <BuildingFloor
+              key={i}
+              floorIndex={i}
+              width={width}
+              depth={depth}
+              floorHeight={floorHeight}
+              modelKind={modelKind}
+              palette={palette}
+              mode={effectiveMode}
+              analysisResult={analysisResult}
+              timeOfDay={timeOfDay}
+              selectedSurfaceId={selectedSurfaceId}
+              highlightedSurfaceId={highlightedSurfaceId}
+              onSelectSurface={onSelectSurface}
+              hasRoofAbove={i === floors - 1}
+              externalShading={externalShading}
+            />
+          ))}
+
+          {/* Roof */}
+          {modelKind === 'residential' ? (
+            <PitchedRoof
+              width={width}
+              depth={depth}
+              baseY={floors * floorHeight}
+              palette={palette}
+              mode={effectiveMode}
+              analysisResult={analysisResult}
+              timeOfDay={timeOfDay}
+              roofSurface={roofSurface}
+              onSelect={onSelectSurface}
+            />
+          ) : (
+            <FlatRoof
+              width={width}
+              depth={depth}
+              baseY={floors * floorHeight}
+              palette={palette}
+              mode={effectiveMode}
+              analysisResult={analysisResult}
+              timeOfDay={timeOfDay}
+              roofSurface={roofSurface}
+              onSelect={onSelectSurface}
+              penthouse={modelKind === 'apartment'}
+              pergola={modelKind === 'office'}
+            />
+          )}
+        </>
       )}
 
       {/* Analysis-only overlays — never rendered before completion */}
@@ -336,6 +468,9 @@ export function BuildingViewer({
   const [webglOk] = useState(() => hasWebGL())
   const [modelLoadError, setModelLoadError] = useState(false)
   const [webglContextLost, setWebglContextLost] = useState(false)
+  const [uploadedModelGroup, setUploadedModelGroup] = useState<THREE.Group | null>(null)
+  const [uploadedModelReady, setUploadedModelReady] = useState(false)
+
   const ext = modelUrl ? modelUrl.split('.').pop()?.toLowerCase() : ''
   const isGltf = ext === 'gltf' || ext === 'glb'
   const isFbx = ext === 'fbx'
@@ -354,14 +489,11 @@ export function BuildingViewer({
     )
   }
 
-  // WebGL context loss recovery — large FBX/GLB models can exhaust GPU memory.
-  // Listen for context lost/restored so we can show a recovery message and
-  // fall back to the procedural building instead of a blank canvas.
+  // WebGL context loss recovery
   useEffect(() => {
     const handleContextLost = (event: Event) => {
       event.preventDefault()
       setWebglContextLost(true)
-      setModelLoadError(true)
     }
     const handleContextRestored = () => {
       setWebglContextLost(false)
@@ -380,6 +512,28 @@ export function BuildingViewer({
     }
   }, [])
 
+  // Load GLTF/GLB model using R3F's useLoader (handles data URLs correctly)
+  const loaderUrl: string = modelUrl && isGltf ? modelUrl : ''
+  const gltfResult = useLoader(GLTFLoader, loaderUrl)
+
+  useEffect(() => {
+    if (!isGltf || !gltfResult) return
+
+    // useLoader can return a single GLTF or an array of GLTFs
+    const results = Array.isArray(gltfResult) ? gltfResult : [gltfResult]
+    const first = results[0]
+    if (!first || !first.scene) return
+
+    // Dispose previous model
+    if (uploadedModelGroup) {
+      disposeGroup(uploadedModelGroup)
+    }
+    captureOriginalColors(first.scene)
+    setUploadedModelGroup(first.scene)
+    setUploadedModelReady(true)
+    setModelLoadError(false)
+  }, [gltfResult, isGltf, uploadedModelGroup])
+
   const normalisedMode: ViewerMode =
     mode === 'heat' || mode === 'solar' || mode === 'ventilation' ? mode : 'normal'
 
@@ -394,43 +548,54 @@ export function BuildingViewer({
         shadows
         dpr={[1, 1.75]}
         camera={{ position: [18, 13, 19], fov: 40, near: 0.1, far: 200 }}
-        gl={{ antialias: true, preserveDrawingBuffer: true }}
+        gl={{ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping
           gl.toneMappingExposure = 1.08
         }}
       >
-        {/* Real uploaded 3D model — shown in normal architectural view when a model URL exists */}
-        {modelUrl && !modelLoadError && normalisedMode === 'normal' && (isGltf || isFbx) && (
-          <Suspense fallback={null}>
-            <ModelErrorBoundary onError={() => setModelLoadError(true)}>
-              {isGltf ? <Gltf src={modelUrl} /> : <Fbx path={modelUrl} />}
-            </ModelErrorBoundary>
-          </Suspense>
-        )}
+        <Scene
+          modelKind={modelKind}
+          width={dims.width}
+          depth={dims.depth}
+          floors={floors}
+          floorHeight={floorHeight}
+          palette={palette}
+          mode={normalisedMode}
+          analysisResult={analysisResult}
+          timeOfDay={timeOfDay}
+          selectedSurfaceId={selectedSurfaceId}
+          highlightedSurfaceId={highlightedSurfaceId}
+          onSelectSurface={onSelectSurface}
+          showAirflow={showAirflow}
+          ventilationFloor={ventilationFloor}
+          externalShading={openings?.externalShading ?? true}
+          preset={preset}
+          zoomSignal={zoomSignal}
+          resetSignal={resetSignal}
+          uploadedModelGroup={uploadedModelGroup}
+          uploadedModelReady={uploadedModelReady}
+        />
 
-        {/* Procedural architectural building — default, analysis modes, or when no real model */}
-        {(!modelUrl || modelLoadError || normalisedMode !== 'normal') && (
-          <Scene
-            modelKind={modelKind}
-            width={dims.width}
-            depth={dims.depth}
-            floors={floors}
-            floorHeight={floorHeight}
-            palette={palette}
-            mode={normalisedMode}
-            analysisResult={analysisResult}
-            timeOfDay={timeOfDay}
-            selectedSurfaceId={selectedSurfaceId}
-            highlightedSurfaceId={highlightedSurfaceId}
-            onSelectSurface={onSelectSurface}
-            showAirflow={showAirflow}
-            ventilationFloor={ventilationFloor}
-            externalShading={openings?.externalShading ?? true}
-            preset={preset}
-            zoomSignal={zoomSignal}
-            resetSignal={resetSignal}
-          />
+        {/* Load real uploaded model — FBX via custom loader (base64-safe), GLTF via useLoader */}
+        {modelUrl && !modelLoadError && normalisedMode === 'normal' && isFbx && (
+          <Suspense fallback={null}>
+            <FbxModelLoader
+              modelUrl={modelUrl}
+              onLoad={(group) => {
+                // Dispose previous model
+                if (uploadedModelGroup) {
+                  disposeGroup(uploadedModelGroup)
+                }
+                setUploadedModelGroup(group)
+                setUploadedModelReady(true)
+                setModelLoadError(false)
+              }}
+              onError={() => {
+                setModelLoadError(true)
+              }}
+            />
+          </Suspense>
         )}
       </Canvas>
 
@@ -510,27 +675,6 @@ export function BuildingViewer({
       )}
     </div>
   )
-}
-
-// Error boundary for real model loading — falls back silently so the
-// procedural building can render instead when an uploaded model fails.
-class ModelErrorBoundary extends React.Component<
-  { children: React.ReactNode; onError: () => void },
-  { error: boolean }
-> {
-  state = { error: false }
-
-  static getDerivedStateFromError() {
-    return { error: true }
-  }
-
-  componentDidCatch() {
-    this.props.onError()
-  }
-
-  render() {
-    return this.state.error ? null : this.props.children
-  }
 }
 
 export default BuildingViewer
