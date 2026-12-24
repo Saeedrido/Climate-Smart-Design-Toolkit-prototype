@@ -5,6 +5,7 @@ export interface CardProps {
   className?: string
   padding?: 'none' | 'sm' | 'md' | 'lg'
   onClick?: () => void
+  onKeyDown?: (e: React.KeyboardEvent) => void
 }
 
 export function Card({
@@ -12,6 +13,7 @@ export function Card({
   className = '',
   padding = 'md',
   onClick,
+  onKeyDown,
 }: CardProps) {
   const paddingMap = {
     none: '',
@@ -22,6 +24,7 @@ export function Card({
   return (
     <div
       onClick={onClick}
+      onKeyDown={onKeyDown}
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
       className={`bg-white border border-neutral-200 rounded-xl shadow-sm ${paddingMap[padding]} ${className} ${onClick ? 'cursor-pointer hover:shadow-md transition-shadow' : ''}`}

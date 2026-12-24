@@ -2,7 +2,7 @@
 # Climate-Smart Design Toolkit
 
 **Version:** 1.0  
-**Status:** Phase 4 — Climate analysis workspace (COMPLETE)  
+**Status:** Phase 5 — Recommendation engine (COMPLETE)  
 **Stack:** React 18 + TypeScript + Vite + Tailwind CSS + Three.js / React Three Fiber + React Router + React Hook Form + Zod + jspdf + Lucide React + localStorage persistence
 
 ---
@@ -130,23 +130,23 @@ Each phase must be: implemented → tested → linted → built → committed �
 
 ---
 
-### PHASE 5: Recommendation engine
+### PHASE 5: Recommendation engine (COMPLETE)
 
 **Tasks:**
-- [ ] Design Recommendations page
-- [ ] Contextual recommendations from simulated analysis
-- [ ] Recommendation card (title, problem, severity, component, evidence, solution, benefit, priority, status)
-- [ ] Actions: mark reviewed, mark resolved, dismiss
-- [ ] Filters: by severity, by category
-- [ ] Click to highlight affected surface in 3D viewer
-- [ ] Overall building performance summary
-- [ ] Deterministic rules engine
+- [x] Design Recommendations page
+- [x] Contextual recommendations from simulated analysis
+- [x] Recommendation card (title, problem, severity, component, evidence, solution, benefit, priority, status)
+- [x] Actions: mark reviewed, mark resolved, dismiss
+- [x] Filters: by severity, by category
+- [x] Click to highlight affected surface in 3D viewer
+- [x] Overall building performance summary
+- [x] Deterministic rules engine
 
 **Acceptance Criteria:**
-- Recommendations are contextual (not random)
-- Clicking highlights surface in 3D
-- Filters work
-- Status actions persist
+- [x] Recommendations are contextual (not random)
+- [x] Clicking highlights surface in 3D
+- [x] Filters work
+- [x] Status actions persist
 
 **Commit:** `feat: implement design recommendation engine`
 

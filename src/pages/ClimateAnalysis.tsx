@@ -111,7 +111,7 @@ const SURFACE_DATA: Record<string, { temperature: number; exposure: string; fact
 }
 
 export default function ClimateAnalysis() {
-  const { analysisResult, isAnalysing, progress, runAnalysis, clearAnalysis } = useAnalysis()
+  const { analysisResult, isAnalysing, progress, runAnalysis, clearAnalysis, highlightedSurfaceId } = useAnalysis()
   const { settings } = useSettings()
   const [mode, setMode] = useState<'overall' | 'heat' | 'solar' | 'ventilation' | 'cooling'>('overall')
   const [timeOfDay, setTimeOfDay] = useState<'morning' | 'afternoon' | 'evening'>('afternoon')
@@ -242,6 +242,7 @@ export default function ClimateAnalysis() {
               onSurfaceSelect={(id) => {
                 setSelectedSurfaceId(id)
               }}
+              highlightedSurfaceId={highlightedSurfaceId}
             />
           </Card>
         </div>

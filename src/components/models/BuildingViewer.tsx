@@ -140,11 +140,13 @@ function BuildingSurfaceMesh({
   mode,
   surfaceData,
   onSelect,
+  isHighlighted = false,
 }: {
   surface: BuildingSurface
   mode: ViewMode
   surfaceData: Record<string, { temperature: number; exposure: string }>
   onSelect: (id: string) => void
+  isHighlighted?: boolean
 }) {
   const meshRef = useRef<THREE.Mesh>(null)
   const [isSelected, setIsSelected] = useState(false)
@@ -178,11 +180,18 @@ function BuildingSurfaceMesh({
       material.emissiveIntensity = 0
     }
 
+    // Selection highlight
     if (isSelected) {
       material.emissive.setHex(0xffff00)
       material.emissiveIntensity = 0.6
     }
-  }, [mode, surface.id, surfaceData, isSelected, baseColor])
+
+    // External highlight from recommendations
+    if (isHighlighted) {
+      material.emissive.setHex(0xffd700)
+      material.emissiveIntensity = 0.8
+    }
+  }, [mode, surface.id, surfaceData, isSelected, baseColor, isHighlighted])
 
   const handleClick = () => {
     onSelect(surface.id)
@@ -293,6 +302,7 @@ interface BuildingViewerProps {
   onSurfaceSelect?: (id: string, name: string) => void
   sunPosition?: { azimuth: number; altitude: number }
   timeOfDay?: 'morning' | 'afternoon' | 'evening'
+  highlightedSurfaceId?: string | null
 }
 
 export function BuildingViewer({
@@ -304,8 +314,23 @@ export function BuildingViewer({
   onSurfaceSelect,
   sunPosition = { azimuth: 180, altitude: 65 },
   timeOfDay = 'afternoon',
+  highlightedSurfaceId = null,
 }: BuildingViewerProps) {
   const [surfaces, setSurfaces] = useState<BuildingSurface[]>([])
+  const [externalHighlight, setExternalHighlight] = useState<string | null>(null)
+
+  useEffect(() => {
+    setExternalHighlight(highlightedSurfaceId ?? null)
+  }, [highlightedSurfaceId])
+
+  // Listen for highlight-surface events from the Recommendations page
+  useEffect(() => {
+    const handler = (e: CustomEvent) => {
+      setExternalHighlight(e.detail.surfaceId ?? null)
+    }
+    window.addEventListener('highlight-surface', handler as any)
+    return () => window.removeEventListener('highlight-surface', handler as any)
+  }, [])
 
   useEffect(() => {
     if (!building || !materials) return
@@ -345,6 +370,7 @@ export function BuildingViewer({
             surface={s}
             mode={mode}
             surfaceData={data}
+            isHighlighted={s.id === externalHighlight}
             onSelect={(id) => {
               onSurfaceSelect?.(id, s.name)
             }}
