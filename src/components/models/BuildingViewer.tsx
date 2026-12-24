@@ -12,6 +12,8 @@ import { PitchedRoof, FlatRoof } from './Roof'
 import { ThermalMaterial, getPalette } from './ThermalMaterial'
 import { AirflowVisualization } from './AirflowVisualization'
 import { SolarOverlay } from './SolarOverlay'
+import { Button } from '@/components/common/Button'
+import { RefreshCw } from 'lucide-react'
 import {
   buildSurfaceCatalog,
   deriveModelKind,
@@ -333,6 +335,7 @@ export function BuildingViewer({
   const [resetSignal, setResetSignal] = useState(0)
   const [webglOk] = useState(() => hasWebGL())
   const [modelLoadError, setModelLoadError] = useState(false)
+  const [webglContextLost, setWebglContextLost] = useState(false)
   const ext = modelUrl ? modelUrl.split('.').pop()?.toLowerCase() : ''
   const isGltf = ext === 'gltf' || ext === 'glb'
   const isFbx = ext === 'fbx'
@@ -350,6 +353,32 @@ export function BuildingViewer({
       </div>
     )
   }
+
+  // WebGL context loss recovery — large FBX/GLB models can exhaust GPU memory.
+  // Listen for context lost/restored so we can show a recovery message and
+  // fall back to the procedural building instead of a blank canvas.
+  useEffect(() => {
+    const handleContextLost = (event: Event) => {
+      event.preventDefault()
+      setWebglContextLost(true)
+      setModelLoadError(true)
+    }
+    const handleContextRestored = () => {
+      setWebglContextLost(false)
+    }
+
+    const canvas = document.querySelector('canvas')
+    if (canvas) {
+      canvas.addEventListener('webglcontextlost', handleContextLost)
+      canvas.addEventListener('webglcontextrestored', handleContextRestored)
+    }
+    return () => {
+      if (canvas) {
+        canvas.removeEventListener('webglcontextlost', handleContextLost)
+        canvas.removeEventListener('webglcontextrestored', handleContextRestored)
+      }
+    }
+  }, [])
 
   const normalisedMode: ViewerMode =
     mode === 'heat' || mode === 'solar' || mode === 'ventilation' ? mode : 'normal'
@@ -404,6 +433,30 @@ export function BuildingViewer({
           />
         )}
       </Canvas>
+
+      {/* WebGL context lost recovery overlay */}
+      {webglContextLost && (
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/90 backdrop-blur-sm text-center p-6">
+          <div className="w-12 h-12 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-600 mb-4">
+            <RefreshCw className="w-6 h-6" />
+          </div>
+          <h3 className="text-sm font-semibold text-navy-900 mb-2">WebGL context lost</h3>
+          <p className="text-xs text-neutral-600 mb-4 max-w-xs mx-auto">
+            The graphics context was lost — this can happen with large 3D models
+            that exceed GPU memory. Try a smaller or simplified model, then reload the page.
+          </p>
+          <Button
+            variant="primary"
+            onClick={() => {
+              setWebglContextLost(false)
+              setModelLoadError(false)
+              window.location.reload()
+            }}
+          >
+            Reload Page
+          </Button>
+        </div>
+      )}
 
       {/* Viewer control toolbar */}
       {showControls && (

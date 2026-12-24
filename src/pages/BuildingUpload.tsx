@@ -99,6 +99,10 @@ export default function BuildingUpload() {
     if (file) handleFileSelect(file)
   }
 
+  // Max upload size — localStorage (~5MB) + WebGL memory both constrain large models.
+  // 10 MB gives headroom for base64 overhead (~33%) and reasonable GPU memory use.
+  const MAX_MODEL_SIZE = 10 * 1024 * 1024
+
   const handleFileSelect = (file: File) => {
     if (!selectedProject) {
       setError('Choose a project before uploading a model.')
@@ -107,6 +111,13 @@ export default function BuildingUpload() {
     const ext = getFileExtension(file)
     if (!SUPPORTED_FORMATS.includes(ext)) {
       setError(`Format "${ext}" is not supported. Supported: ${SUPPORTED_FORMATS.join(', ')}`)
+      return
+    }
+    if (file.size > MAX_MODEL_SIZE) {
+      const mb = (file.size / 1024 / 1024).toFixed(1)
+      setError(
+        `File too large (${mb} MB). Max ${(MAX_MODEL_SIZE / 1024 / 1024).toFixed(0)} MB for browser-based viewing. Try a smaller or simplified model.`
+      )
       return
     }
     setSelectedSample(null)
