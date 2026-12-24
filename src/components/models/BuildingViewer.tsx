@@ -4,7 +4,7 @@
 // to the actual building meshes — the uploaded model is never replaced by a
 // procedural placeholder. Falls back to the procedural architectural building only
 // when no model is attached or the model fails to load.
-import React, { useMemo, useRef, useState, useEffect, Suspense } from 'react'
+import React, { useCallback, useMemo, useRef, useState, useEffect, Suspense } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls, ContactShadows, Environment, Lightformer } from '@react-three/drei'
 import * as THREE from 'three'
@@ -326,7 +326,10 @@ function Scene({
       {/* RENDER EITHER UPLOADED MODEL OR PROCEDURAL BUILDING */}
       {uploadedModelGroup && uploadedModelReady ? (
         // Real uploaded building — apply analysis colors, never replace with procedural
-        <primitive object={uploadedModelGroup} />
+        <primitive
+          object={uploadedModelGroup}
+          key={uploadedModelReady ? 'uploaded-model' : 'procedural-building'}
+        />
       ) : (
         // Procedural architectural building (default / fallback)
         <>
@@ -477,6 +480,10 @@ export function BuildingViewer({
   const [resolvedModelUrl, setResolvedModelUrl] = useState<string | null>(null)
   const [indexedDbFormat, setIndexedDbFormat] = useState<string | null>(null)
 
+  // Refs to avoid re-render loops when onLoad callbacks change
+  const uploadedModelGroupRef = useRef(uploadedModelGroup)
+  uploadedModelGroupRef.current = uploadedModelGroup
+
   // Resolve idb: URLs from IndexedDB into blob URLs that 3D loaders can fetch
   useEffect(() => {
     if (!modelUrl || !modelUrl.startsWith('idb:')) {
@@ -570,6 +577,22 @@ export function BuildingViewer({
   const normalisedMode: ViewerMode =
     mode === 'heat' || mode === 'solar' || mode === 'ventilation' ? mode : 'normal'
 
+  // Memoized load callbacks to prevent re-render loops in FbxModelLoader/GLTFModelLoader
+  const onModelLoad = useCallback((group: THREE.Group) => {
+    const prevGroup = uploadedModelGroupRef.current
+    if (prevGroup) {
+      disposeGroup(prevGroup)
+    }
+    setUploadedModelGroup(group)
+    setUploadedModelReady(true)
+    setModelLoadError(false)
+  }, [])
+
+  const onModelLoadError = useCallback((msg: string) => {
+    setModelLoadErrorMessage(msg)
+    setModelLoadError(true)
+  }, [])
+
   const cameraPreset = (p: CameraPreset) => {
     setPreset(p)
     setResetSignal((s) => s + 1)
@@ -616,36 +639,14 @@ export function BuildingViewer({
             {isGltf ? (
               <GltfModelLoader
                 modelUrl={effectiveUrl}
-                onLoad={(group) => {
-                  // Dispose previous model
-                  if (uploadedModelGroup) {
-                    disposeGroup(uploadedModelGroup)
-                  }
-                  setUploadedModelGroup(group)
-                  setUploadedModelReady(true)
-                  setModelLoadError(false)
-                }}
-                onError={(msg) => {
-                  setModelLoadErrorMessage(msg)
-                  setModelLoadError(true)
-                }}
+                onLoad={onModelLoad}
+                onError={onModelLoadError}
               />
             ) : (
               <FbxModelLoader
                 modelUrl={effectiveUrl}
-                onLoad={(group) => {
-                  // Dispose previous model
-                  if (uploadedModelGroup) {
-                    disposeGroup(uploadedModelGroup)
-                  }
-                  setUploadedModelGroup(group)
-                  setUploadedModelReady(true)
-                  setModelLoadError(false)
-                }}
-                onError={(msg) => {
-                  setModelLoadErrorMessage(msg)
-                  setModelLoadError(true)
-                }}
+                onLoad={onModelLoad}
+                onError={onModelLoadError}
               />
             )}
           </Suspense>
