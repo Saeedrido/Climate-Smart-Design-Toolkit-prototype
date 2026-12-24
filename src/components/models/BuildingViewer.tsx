@@ -4,7 +4,7 @@
 // (heat / solar / ventilation) is explicitly active.
 import React, { useMemo, useRef, useState, useEffect, Suspense } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
-import { OrbitControls, ContactShadows, Environment, Lightformer, Gltf } from '@react-three/drei'
+import { OrbitControls, ContactShadows, Environment, Lightformer, Gltf, Fbx } from '@react-three/drei'
 import * as THREE from 'three'
 import type { AnalysisResult, BuildingInfo, Materials, Openings } from '@/types'
 import { BuildingFloor } from './BuildingFloor'
@@ -335,6 +335,7 @@ export function BuildingViewer({
   const [modelLoadError, setModelLoadError] = useState(false)
   const ext = modelUrl ? modelUrl.split('.').pop()?.toLowerCase() : ''
   const isGltf = ext === 'gltf' || ext === 'glb'
+  const isFbx = ext === 'fbx'
 
   if (!webglOk) {
     return (
@@ -371,10 +372,10 @@ export function BuildingViewer({
         }}
       >
         {/* Real uploaded 3D model — shown in normal architectural view when a model URL exists */}
-        {modelUrl && !modelLoadError && normalisedMode === 'normal' && isGltf && (
+        {modelUrl && !modelLoadError && normalisedMode === 'normal' && (isGltf || isFbx) && (
           <Suspense fallback={null}>
             <ModelErrorBoundary onError={() => setModelLoadError(true)}>
-              <Gltf src={modelUrl} />
+              {isGltf ? <Gltf src={modelUrl} /> : <Fbx path={modelUrl} />}
             </ModelErrorBoundary>
           </Suspense>
         )}
