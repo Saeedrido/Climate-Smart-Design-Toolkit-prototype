@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useProject } from '@/contexts/ProjectContext'
+import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/common/Button'
 import { Card, Badge } from '@/components/common'
-import { ChevronLeft, Upload, File, Trash2, Eye } from 'lucide-react'
-import { BuildingViewer } from '@/components/models/BuildingViewer'
+import { ChevronLeft, Upload, File, Trash2, Eye, Building2 } from 'lucide-react'
+import BuildingViewer from '@/components/models/BuildingViewer'
 
 function generateId() {
   return 'model-' + Math.random().toString(36).slice(2, 11)
@@ -12,13 +13,81 @@ function generateId() {
 const SUPPORTED_FORMATS = ['IFC', 'OBJ', 'GLB', 'GLTF', 'FBX', 'SKP', 'RVT']
 const PARSEABLE_FORMATS = ['GLB', 'GLTF', 'OBJ']
 
+const SAMPLE_MODELS = [
+  {
+    id: 'sample-1',
+    name: 'Lagos Residence',
+    city: 'Lagos, Nigeria',
+    buildingType: 'Residential',
+    floors: 2,
+    floorArea: 320,
+    height: 7.5,
+    length: 14,
+    width: 10,
+    orientation: 180,
+    roofFinish: 'white-reflective',
+    externalWall: 'reinforced-concrete',
+    windowGlass: 'double-low-e',
+    externalShading: true,
+    louvers: true,
+    shadingType: 'fixed-horizontal',
+    numberOfOpenings: 12,
+    detectedSurfaces: 18,
+    detectedOpenings: 12,
+  },
+  {
+    id: 'sample-2',
+    name: 'Abuja Office',
+    city: 'Abuja, Nigeria',
+    buildingType: 'Office',
+    floors: 2,
+    floorArea: 480,
+    height: 9,
+    length: 20,
+    width: 12,
+    orientation: 90,
+    roofFinish: 'light-grey',
+    externalWall: 'concrete-block',
+    windowGlass: 'single-clear',
+    externalShading: false,
+    louvers: false,
+    shadingType: 'none',
+    numberOfOpenings: 18,
+    detectedSurfaces: 22,
+    detectedOpenings: 18,
+  },
+  {
+    id: 'sample-3',
+    name: 'Port Harcourt Apartment',
+    city: 'Port Harcourt, Nigeria',
+    buildingType: 'Residential',
+    floors: 3,
+    floorArea: 410,
+    height: 10.5,
+    length: 16,
+    width: 11,
+    orientation: 270,
+    roofFinish: 'dark-charcoal',
+    externalWall: 'concrete-block',
+    windowGlass: 'single-clear',
+    externalShading: false,
+    louvers: false,
+    shadingType: 'none',
+    numberOfOpenings: 15,
+    detectedSurfaces: 26,
+    detectedOpenings: 15,
+  },
+]
+
 export default function BuildingUpload() {
   const { addModel, models } = useProject()
+  const navigate = useNavigate()
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState(0)
   const [status, setStatus] = useState<'idle' | 'uploading' | 'processing' | 'processed' | 'error'>('idle')
   const [error, setError] = useState<string | null>(null)
+  const [selectedSample, setSelectedSample] = useState<any>(null)
 
   const fileExtension = (f: File) => f.name.split('.').pop()?.toUpperCase() ?? ''
 
@@ -105,7 +174,22 @@ export default function BuildingUpload() {
     setSelectedFile(null)
   }
 
-  const isParseable = selectedFile
+  const loadSampleModel = (sample: any) => {
+    setSelectedSample(sample)
+    // Auto-navigate to climate analysis to view the 3D model
+    navigate('/climate-analysis')
+  }
+
+  const handleImport = () => {
+    if (selectedSample) {
+      alert(`Importing sample model: ${selectedSample.name}\n\nThis would load the 3D model into the climate analysis workspace.\n\nRedirecting to Climate Analysis...`)
+      navigate('/climate-analysis')
+      return
+    }
+    startUpload()
+  }
+
+  const isParseableFile = selectedFile
     ? PARSEABLE_FORMATS.includes(fileExtension(selectedFile))
     : false
 
@@ -113,7 +197,7 @@ export default function BuildingUpload() {
     <div className="space-y-6">
       <div className="flex items-center gap-2">
         <button
-          onClick={() => {}}
+          onClick={() => navigate('/projects')}
           className="flex items-center gap-2 text-sm font-medium text-navy-700 hover:text-navy-900"
         >
           <ChevronLeft className="w-4 h-4" /> Back to Projects
@@ -149,7 +233,7 @@ export default function BuildingUpload() {
         </Card>
       )}
 
-      {!selectedFile && (
+      {!selectedFile && !selectedSample && (
         <div
           onDragOver={(e) => e.preventDefault()}
           onDrop={handleDrop}
@@ -182,28 +266,50 @@ export default function BuildingUpload() {
         </div>
       )}
 
-      {selectedFile && !uploading && status === 'idle' && (
+      {(selectedFile || selectedSample) && !uploading && status === 'idle' && (
         <Card>
           <div className="p-4">
             <div className="flex items-center gap-3">
-              <File className="w-6 h-6 text-neutral-400" />
-              <div className="flex-1">
-                <p className="text-sm font-medium text-navy-900">{selectedFile.name}</p>
-                <p className="text-xs text-neutral-500">
-                  {fileExtension(selectedFile)} • {(selectedFile.size / 1024).toFixed(1)} KB
-                </p>
-              </div>
-              <Button variant="danger" size="sm" onClick={cancelUpload}>
-                <Trash2 className="w-4 h-4 mr-2" />
-                Remove
-              </Button>
+              {selectedFile ? (
+                <>
+                  <File className="w-6 h-6 text-neutral-400" />
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-navy-900">{selectedFile.name}</p>
+                    <p className="text-xs text-neutral-500">
+                      {fileExtension(selectedFile)} • {(selectedFile.size / 1024).toFixed(1)} KB
+                    </p>
+                  </div>
+                  <Button variant="danger" size="sm" onClick={cancelUpload}>
+                    <Trash2 className="w-4 h-4 mr-2" />
+                    Remove
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Building2 className="w-6 h-6 text-neutral-400" />
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-navy-900">{selectedSample.name}</p>
+                    <p className="text-xs text-neutral-500">
+                      {selectedSample.city} • Sample Building
+                    </p>
+                  </div>
+                  <Button variant="danger" size="sm" onClick={() => setSelectedSample(null)}>
+                    <Trash2 className="w-4 h-4 mr-2" />
+                    Remove
+                  </Button>
+                </>
+              )}
             </div>
             <div className="mt-4">
               <p className="text-xs font-semibold text-neutral-500 uppercase mb-2">Import Option</p>
-              <Button variant={isParseable ? 'primary' : 'outline'} onClick={startUpload} disabled={!isParseable && !confirmUnsupported()}>
-                {isParseable ? 'Import & View in 3D' : 'Import as Demonstration'}
+              <Button
+                variant={isParseableFile ? 'primary' : 'outline'}
+                onClick={handleImport}
+                disabled={!isParseableFile && !selectedSample}
+              >
+                {selectedSample ? 'Load Sample Model' : isParseableFile ? 'Import & View in 3D' : 'Import as Demonstration'}
               </Button>
-              {!isParseable && (
+              {!isParseableFile && !selectedSample && (
                 <p className="text-xs text-neutral-500 mt-2">
                   This format is not natively parsed. Import will create a demonstration model for preview.
                 </p>
@@ -251,17 +357,20 @@ export default function BuildingUpload() {
           <div className="p-5">
             <h3 className="text-sm font-semibold text-navy-900 mb-3">Sample Models</h3>
             <p className="text-xs text-neutral-500 mb-4">Try the experience with a sample building.</p>
-            {[
-              { name: 'Lagos Residence', city: 'Lagos, Nigeria' },
-              { name: 'Abuja Office', city: 'Abuja, Nigeria' },
-              { name: 'Port Harcourt Apartment', city: 'Port Harcourt, Nigeria' },
-            ].map((m) => (
-              <div key={m.name} className="flex items-center justify-between p-2 hover:bg-neutral-50 rounded cursor-pointer">
+            {SAMPLE_MODELS.map((m) => (
+              <div
+                key={m.id}
+                className="flex items-center justify-between p-3 hover:bg-neutral-50 rounded cursor-pointer border border-transparent hover:border-navy-900/30 transition-colors"
+                onClick={() => loadSampleModel(m)}
+              >
                 <div>
-                  <p className="text-sm text-navy-900">{m.name}</p>
+                  <p className="text-sm font-medium text-navy-900">{m.name}</p>
                   <p className="text-xs text-neutral-500">{m.city}</p>
+                  <p className="text-[10px] text-neutral-400 mt-1">
+                    {m.buildingType} • {m.floors} floors • {m.floorArea}m²
+                  </p>
                 </div>
-                <Eye className="w-4 h-4 text-neutral-400" />
+                <Eye className="w-4 h-4 text-neutral-400 hover:text-navy-900 transition-colors" />
               </div>
             ))}
           </div>
@@ -303,11 +412,5 @@ export default function BuildingUpload() {
         </Card>
       </div>
     </div>
-  )
-}
-
-function confirmUnsupported() {
-  return window.confirm(
-    'This format is not natively parsed by the prototype. Continue with a demonstration import?'
   )
 }

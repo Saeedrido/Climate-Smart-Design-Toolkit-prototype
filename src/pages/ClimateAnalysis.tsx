@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useProject } from '@/contexts/ProjectContext'
 import { useAnalysis } from '@/contexts/AnalysisContext'
 import { useSettings } from '@/contexts/SettingsContext'
 import type { AnalysisProgress } from '@/types'
@@ -25,7 +26,7 @@ import {
   BarChart,
   Bar,
 } from 'recharts'
-import { BuildingViewer } from '@/components/models/BuildingViewer'
+import BuildingViewer from '@/components/models/BuildingViewer'
 
 const MODES: { key: 'overall' | 'heat' | 'solar' | 'ventilation' | 'cooling'; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: 'overall', label: 'Overall View', icon: Eye },
@@ -111,6 +112,7 @@ const SURFACE_DATA: Record<string, { temperature: number; exposure: string; fact
 }
 
 export default function ClimateAnalysis() {
+  const { activeProject } = useProject()
   const { analysisResult, isAnalysing, progress, runAnalysis, clearAnalysis, highlightedSurfaceId } = useAnalysis()
   const { settings } = useSettings()
   const [mode, setMode] = useState<'overall' | 'heat' | 'solar' | 'ventilation' | 'cooling'>('overall')
@@ -234,12 +236,15 @@ export default function ClimateAnalysis() {
           <Card padding="none">
             <BuildingViewer
               mode={mode}
+              building={activeProject?.buildingInfo}
+              materials={activeProject?.materials}
+              openings={activeProject?.openings}
               sunPosition={sun}
               timeOfDay={timeOfDay}
               surfaceData={heatResult
                 ? Object.fromEntries(heatResult.surfaces.map((s) => [s.id, { temperature: s.temperature, exposure: s.exposureLevel }]))
                 : SURFACE_DATA}
-              onSurfaceSelect={(id) => {
+              onSurfaceSelect={(id: string) => {
                 setSelectedSurfaceId(id)
               }}
               highlightedSurfaceId={highlightedSurfaceId}

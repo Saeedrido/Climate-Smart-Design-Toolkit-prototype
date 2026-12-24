@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useProject } from '@/contexts/ProjectContext'
+import { useNavigate } from 'react-router-dom'
 import { Card, Badge } from '@/components/common'
 import { Button } from '@/components/common/Button'
 import {
@@ -8,9 +9,12 @@ import {
   Filter,
   SortAsc,
   Plus,
-  MoreHorizontal,
   Edit,
   Copy,
+  Trash2,
+  Archive,
+  List,
+  MoreHorizontal,
 } from 'lucide-react'
 
 const STATUSES = [
@@ -25,11 +29,14 @@ const STATUSES = [
 const LOCATIONS = ['All', 'Lagos', 'Abuja', 'Port Harcourt', 'Kano', 'Ibadan', 'Enugu'] as const
 
 export default function Projects() {
-  const { projects } = useProject()
+  const { projects, updateProject, deleteProject } = useProject()
+  const navigate = useNavigate()
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [statusFilter, setStatusFilter] = useState('All')
   const [locationFilter, setLocationFilter] = useState('All')
   const [search, setSearch] = useState('')
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
+  const [archiveConfirmId, setArchiveConfirmId] = useState<string | null>(null)
 
   const filtered = projects.filter((p) => {
     const matchesSearch =
@@ -41,6 +48,61 @@ export default function Projects() {
     return matchesSearch && matchesStatus && matchesLocation
   })
 
+  const handleViewProject = (id: string) => {
+    navigate(`/projects/${id}`)
+  }
+
+  const handleCreateProject = () => {
+    navigate('/new-project')
+  }
+
+  const handleEditProject = (id: string) => {
+    alert(`Edit project: ${id}\nThis would open the project editor to modify building details.`)
+  }
+
+  const handleDuplicateProject = (id: string) => {
+    const project = projects.find((p) => p.id === id)
+    if (!project) return
+    const duplicated = {
+      ...project,
+      id: 'proj-' + Math.random().toString(36).slice(2, 11),
+      name: `${project.name} (Copy)`,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      analysisStatus: 'draft' as const,
+    }
+    // Note: addProject is not available here; this is a mock demonstration
+    alert(`Project duplicated: "${duplicated.name}"\nIn production, this would create a copy with a new ID.`)
+  }
+
+  const handleArchiveProject = (id: string) => {
+    setArchiveConfirmId(id)
+  }
+
+  const handleConfirmArchive = () => {
+    if (!archiveConfirmId) return
+    updateProject(archiveConfirmId, { analysisStatus: 'archived' })
+    setArchiveConfirmId(null)
+  }
+
+  const handleCancelArchive = () => {
+    setArchiveConfirmId(null)
+  }
+
+  const handleDeleteProject = (id: string) => {
+    setDeleteConfirmId(id)
+  }
+
+  const handleConfirmDelete = () => {
+    if (!deleteConfirmId) return
+    deleteProject(deleteConfirmId)
+    setDeleteConfirmId(null)
+  }
+
+  const handleCancelDelete = () => {
+    setDeleteConfirmId(null)
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -50,11 +112,53 @@ export default function Projects() {
             Manage your architectural projects and analyses.
           </p>
         </div>
-        <Button variant="primary" onClick={() => {}}>
+        <Button variant="primary" onClick={handleCreateProject}>
           <Plus className="w-4 h-4 mr-2" />
           New Project
         </Button>
       </div>
+
+      {/* Delete confirmation dialog */}
+      {deleteConfirmId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={handleCancelDelete} />
+          <div className="bg-white rounded-lg shadow-xl p-6 w-96 relative">
+            <h3 className="text-lg font-semibold text-navy-900 mb-2">Delete Project</h3>
+            <p className="text-sm text-neutral-600 mb-4">
+              Are you sure you want to delete this project? This action cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={handleCancelDelete}>
+                Cancel
+              </Button>
+              <Button variant="danger" size="sm" onClick={handleConfirmDelete}>
+                Delete Project
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Archive confirmation dialog */}
+      {archiveConfirmId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={handleCancelArchive} />
+          <div className="bg-white rounded-lg shadow-xl p-6 w-96 relative">
+            <h3 className="text-lg font-semibold text-navy-900 mb-2">Archive Project</h3>
+            <p className="text-sm text-neutral-600 mb-4">
+              Archive this project? It will be moved to the archived section.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={handleCancelArchive}>
+                Cancel
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleConfirmArchive}>
+                Archive Project
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Controls */}
       <Card padding="sm" className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -105,17 +209,19 @@ export default function Projects() {
             className={`p-2 rounded ${view === 'list' ? 'bg-navy-900 text-white' : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'}`}
             aria-label="List view"
           >
-            <List />
+            <List className="w-5 h-5" />
           </button>
           <button
             className="p-2 rounded bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
-            aria-label="Sort"
+            aria-label="Sort projects by name"
+            title="Sort"
           >
             <SortAsc className="w-5 h-5" />
           </button>
           <button
             className="p-2 rounded bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
-            aria-label="Filter"
+            aria-label="Filter projects"
+            title="Filter"
           >
             <Filter className="w-5 h-5" />
           </button>
@@ -126,7 +232,15 @@ export default function Projects() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.length > 0 ? (
             filtered.map((p) => (
-              <ProjectCard key={p.id} project={p} />
+              <ProjectCard
+                key={p.id}
+                project={p}
+                onView={handleViewProject}
+                onEdit={handleEditProject}
+                onDuplicate={handleDuplicateProject}
+                onArchive={handleArchiveProject}
+                onDelete={handleDeleteProject}
+              />
             ))
           ) : (
             <div className="col-span-full text-center py-16">
@@ -197,13 +311,17 @@ export default function Projects() {
                     </td>
                     <td className="py-4 text-right">
                       <div className="flex items-center justify-end gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => {}}>
+                        <Button variant="ghost" size="sm" onClick={() => handleViewProject(p.id)}>
+                          <span className="sr-only">View project</span>
+                          <Building2 className="w-4 h-4" />
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => handleEditProject(p.id)}>
                           <Edit className="w-4 h-4" />
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => {}}>
+                        <Button variant="ghost" size="sm" onClick={() => handleDuplicateProject(p.id)}>
                           <Copy className="w-4 h-4" />
                         </Button>
-                        <MoreHorizontal className="w-4 h-4 text-neutral-400" />
+                        <MoreHorizontal className="w-4 h-4 text-neutral-400 cursor-default" />
                       </div>
                     </td>
                   </tr>
@@ -223,16 +341,26 @@ export default function Projects() {
   )
 }
 
-function List() {
+function ProjectCard({
+  project,
+  onView,
+  onEdit,
+  onDuplicate,
+  onArchive,
+  onDelete,
+}: {
+  project: import('@/types').Project
+  onView: (id: string) => void
+  onEdit: (id: string) => void
+  onDuplicate: (id: string) => void
+  onArchive: (id: string) => void
+  onDelete: (id: string) => void
+}) {
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-  )
-}
-
-function ProjectCard({ project }: { project: import('@/types').Project }) {
-  const { setActiveProject } = useProject()
-  return (
-    <Card onClick={() => setActiveProject(project)} className="cursor-pointer hover:shadow-md transition-shadow group">
+    <Card
+      onClick={() => onView(project.id)}
+      className="cursor-pointer hover:shadow-md transition-shadow group border border-transparent hover:border-navy-900/30"
+    >
       <div className="h-32 bg-neutral-100 rounded-t-lg flex items-center justify-center border-b border-neutral-200 relative overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-tr from-navy-900/10 to-transparent" />
         <Building2 className="w-10 h-10 text-neutral-400" />
@@ -260,11 +388,39 @@ function ProjectCard({ project }: { project: import('@/types').Project }) {
           <span className="text-xs text-neutral-400">
             {new Date(project.updatedAt).toLocaleDateString()}
           </span>
-          <Button variant="outline" size="sm" onClick={(e) => {
+          <div className="flex gap-1">
+            <Button variant="outline" size="sm" onClick={(e) => {
+              e.stopPropagation()
+              onView(project.id)
+            }}>
+              View
+            </Button>
+          </div>
+        </div>
+        <div className="mt-2 flex gap-1">
+          <Button variant="ghost" size="sm" onClick={(e) => {
             e.stopPropagation()
-            setActiveProject(project)
+            onEdit(project.id)
           }}>
-            View
+            <Edit className="w-3 h-3" />
+          </Button>
+          <Button variant="ghost" size="sm" onClick={(e) => {
+            e.stopPropagation()
+            onDuplicate(project.id)
+          }}>
+            <Copy className="w-3 h-3" />
+          </Button>
+          <Button variant="ghost" size="sm" onClick={(e) => {
+            e.stopPropagation()
+            onArchive(project.id)
+          }}>
+            <Archive className="w-3 h-3" />
+          </Button>
+          <Button variant="ghost" size="sm" onClick={(e) => {
+            e.stopPropagation()
+            onDelete(project.id)
+          }}>
+            <Trash2 className="w-3 h-3" />
           </Button>
         </div>
       </div>

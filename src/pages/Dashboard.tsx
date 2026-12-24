@@ -1,4 +1,5 @@
 import { useProject } from '@/contexts/ProjectContext'
+import { useNavigate } from 'react-router-dom'
 import { Card, StatCard, Badge } from '@/components/common'
 import { CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/common/Card'
 import { Button } from '@/components/common/Button'
@@ -15,6 +16,7 @@ import {
 
 export default function Dashboard() {
   const { projects } = useProject()
+  const navigate = useNavigate()
 
   const totalProjects = projects.length
   const analysed = projects.filter((p) => p.analysisStatus === 'analysed').length
@@ -26,6 +28,28 @@ export default function Dashboard() {
     (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
   ).slice(0, 5)
 
+  const handleViewProject = (id: string) => {
+    navigate(`/projects/${id}`)
+  }
+
+  const handleCreateProject = () => {
+    navigate('/new-project')
+  }
+
+  const handleUploadModel = () => {
+    navigate('/building-upload')
+  }
+
+  const handleRunAnalysis = () => {
+    if (projects.length === 0) {
+      alert('Please create a project first before running climate analysis.')
+      return
+    }
+    navigate('/climate-analysis')
+  }
+
+  const SIMULATION_LABEL = 'Simulated — Demonstration Data'
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -36,10 +60,10 @@ export default function Dashboard() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" iconLeft={<Plus className="w-4 h-4 mr-2" />}>
+          <Button variant="outline" iconLeft={<Plus className="w-4 h-4 mr-2" />} onClick={handleCreateProject}>
             New Project
           </Button>
-          <Button iconLeft={<Upload className="w-4 h-4 mr-2" />}>
+          <Button iconLeft={<Upload className="w-4 h-4 mr-2" />} onClick={handleUploadModel}>
             Upload Model
           </Button>
         </div>
@@ -89,8 +113,8 @@ export default function Dashboard() {
                 recent.map((p) => (
                   <div
                     key={p.id}
-                    className="flex items-center gap-3 p-3 rounded-lg hover:bg-neutral-50 transition-colors cursor-pointer"
-                    onClick={() => {}}
+                    className="flex items-center gap-3 p-3 rounded-lg hover:bg-neutral-50 transition-colors cursor-pointer border border-transparent hover:border-navy-900/30"
+                    onClick={() => handleViewProject(p.id)}
                   >
                     <div className="w-10 h-10 rounded bg-neutral-100 flex items-center justify-center text-neutral-500">
                       <Building2 className="w-5 h-5" />
@@ -123,7 +147,10 @@ export default function Dashboard() {
                 ))
               ) : (
                 <div className="text-center py-8 text-neutral-400 text-sm">
-                  No projects yet. Create your first project.
+                  <p>No projects yet.</p>
+                  <Button variant="outline" size="sm" onClick={handleCreateProject} className="mt-3">
+                    Create your first project
+                  </Button>
                 </div>
               )}
             </div>
@@ -165,7 +192,7 @@ export default function Dashboard() {
             </div>
           </CardContent>
           <CardFooter>
-            <Button variant="outline" size="sm" className="w-full">
+            <Button variant="outline" size="sm" className="w-full" onClick={handleRunAnalysis}>
               View Analysis
             </Button>
           </CardFooter>
@@ -182,7 +209,7 @@ export default function Dashboard() {
               <Button
                 variant="primary"
                 className="w-full justify-start gap-2"
-                onClick={() => {}}
+                onClick={handleCreateProject}
               >
                 <Plus className="w-4 h-4" />
                 Create New Project
@@ -190,7 +217,7 @@ export default function Dashboard() {
               <Button
                 variant="outline"
                 className="w-full justify-start gap-2"
-                onClick={() => {}}
+                onClick={handleUploadModel}
               >
                 <Upload className="w-4 h-4" />
                 Upload Building Model
@@ -198,7 +225,7 @@ export default function Dashboard() {
               <Button
                 variant="outline"
                 className="w-full justify-start gap-2"
-                onClick={() => {}}
+                onClick={handleRunAnalysis}
               >
                 <Cloud className="w-4 h-4" />
                 Run Climate Analysis
@@ -210,5 +237,3 @@ export default function Dashboard() {
     </div>
   )
 }
-
-const SIMULATION_LABEL = 'Simulated — Demonstration Data'
