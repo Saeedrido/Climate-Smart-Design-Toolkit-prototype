@@ -27,6 +27,7 @@ import {
 } from '@/utils/building-model'
 import { FbxModelLoader } from './FbxModelLoader'
 import { GltfModelLoader } from './GltfModelLoader'
+import { modelDb } from '@/utils/indexedDb'
 
 export interface BuildingViewerProps {
   mode?: ViewerMode | 'overall' | 'cooling'
@@ -471,10 +472,57 @@ export function BuildingViewer({
   const [webglContextLost, setWebglContextLost] = useState(false)
   const [uploadedModelGroup, setUploadedModelGroup] = useState<THREE.Group | null>(null)
   const [uploadedModelReady, setUploadedModelReady] = useState(false)
+  const [resolvedModelUrl, setResolvedModelUrl] = useState<string | null>(null)
 
-  const ext = modelUrl ? modelUrl.split('.').pop()?.toLowerCase() : ''
+  // Resolve idb: URLs from IndexedDB into blob URLs that 3D loaders can fetch
+  useEffect(() => {
+    if (!modelUrl || !modelUrl.startsWith('idb:')) {
+      setResolvedModelUrl(null)
+      return
+    }
+    const modelId = modelUrl.slice(4) // strip "idb:" prefix
+    let cancelled = false
+    ;(async () => {
+      try {
+        const arrayBuffer = await modelDb.get(modelId)
+        if (!arrayBuffer || cancelled) return
+        const blob = new Blob([arrayBuffer], { type: 'application/octet-stream' })
+        const blobUrl = URL.createObjectURL(blob)
+        if (!cancelled) setResolvedModelUrl(blobUrl)
+      } catch (err) {
+        console.error('[BuildingViewer] Failed to read model from IndexedDB:', err)
+        if (!cancelled) setModelLoadError(true)
+        if (!cancelled) setModelLoadErrorMessage(`Failed to load model from storage: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [modelUrl])
+
+  const effectiveUrl = resolvedModelUrl || modelUrl
+  const ext = effectiveUrl ? effectiveUrl.split('.').pop()?.toLowerCase() : ''
   const isGltf = ext === 'gltf' || ext === 'glb'
   const isFbx = ext === 'fbx'
+
+  // Revoke blob URLs when they change or component unmounts
+  const blobUrlRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current)
+      blobUrlRef.current = null
+    }
+    if (resolvedModelUrl && resolvedModelUrl.startsWith('blob:')) {
+      blobUrlRef.current = resolvedModelUrl
+    }
+  }, [resolvedModelUrl])
+  useEffect(() => {
+    return () => {
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current)
+      }
+    }
+  }, [])
 
   if (!webglOk) {
     return (
@@ -557,11 +605,11 @@ export function BuildingViewer({
         />
 
         {/* Load real uploaded model — FBX via FbxModelLoader, GLTF via GltfModelLoader */}
-        {modelUrl && !modelLoadError && normalisedMode === 'normal' && (isGltf || isFbx) && (
+        {effectiveUrl && !modelLoadError && normalisedMode === 'normal' && (isGltf || isFbx) && (
           <Suspense fallback={null}>
             {isGltf ? (
               <GltfModelLoader
-                modelUrl={modelUrl}
+                modelUrl={effectiveUrl}
                 onLoad={(group) => {
                   // Dispose previous model
                   if (uploadedModelGroup) {
@@ -578,7 +626,7 @@ export function BuildingViewer({
               />
             ) : (
               <FbxModelLoader
-                modelUrl={modelUrl}
+                modelUrl={effectiveUrl}
                 onLoad={(group) => {
                   // Dispose previous model
                   if (uploadedModelGroup) {

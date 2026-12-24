@@ -3,6 +3,7 @@
 
 import type { BuildingInfo, Materials, Openings, Project, UploadedModel } from '@/types'
 import type { ModelKind } from '@/utils/building-model'
+import { modelDb } from '@/utils/indexedDb'
 
 export const SUPPORTED_FORMATS = ['IFC', 'OBJ', 'GLB', 'GLTF', 'FBX', 'SKP', 'RVT']
 export const PARSEABLE_FORMATS = ['GLB', 'GLTF', 'OBJ']
@@ -107,14 +108,15 @@ export function getFileExtension(file: File) {
   return file.name.split('.').pop()?.toUpperCase() ?? ''
 }
 
-// Read an uploaded file as a base64 data URL so it persists in localStorage
-// across page refreshes during a logged-in session. (Cleared on logout.)
-function fileToDataUrl(file: File): Promise<string> {
+// Read an uploaded file as an ArrayBuffer for IndexedDB storage
+// localStorage has a ~5MB quota which is too small for FBX/GLB models.
+// IndexedDB offers much larger storage (typically 50%+ of disk space).
+async function fileToArrayBuffer(file: File): Promise<ArrayBuffer> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = () => resolve(reader.result as string)
+    reader.onload = () => resolve(reader.result as ArrayBuffer)
     reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'))
-    reader.readAsDataURL(file)
+    reader.readAsArrayBuffer(file)
   })
 }
 
@@ -132,15 +134,27 @@ export async function createModelFromFile(
       : project.buildingInfo.floors && project.buildingInfo.floors >= 3
         ? 'apartment'
         : 'residential'
-  const base64 = await fileToDataUrl(file)
+  const id = generateModelId()
+  const arrayBuffer = await fileToArrayBuffer(file)
+
+  // Store binary data in IndexedDB (localStorage ~5MB quota is too small)
+  await modelDb.put({
+    id,
+    projectId: project.id,
+    data: arrayBuffer,
+    name: file.name,
+    format,
+  })
+
   return {
-    id: generateModelId(),
+    id,
     projectId: project.id,
     modelKind: kind,
     name: file.name,
     format,
     size: file.size,
-    url: base64, // data URL persists in localStorage until logout
+    // Store IndexedDB key so the blob URL can be recreated after page reload
+    url: `idb:${id}`,
     status: 'processed',
     dimensions: {
       width: project.buildingInfo.width || 10,
