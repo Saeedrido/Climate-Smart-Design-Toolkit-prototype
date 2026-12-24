@@ -1,221 +1,335 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useProject } from '@/contexts/ProjectContext'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/common/Button'
 import { Card, Badge } from '@/components/common'
-import { ChevronLeft, Upload, File, Trash2, Eye, Building2 } from 'lucide-react'
+import { ChevronLeft, Upload, File, Trash2, Eye, Building2, CheckCircle2, Play } from 'lucide-react'
 import BuildingViewer from '@/components/models/BuildingViewer'
+import {
+  SUPPORTED_FORMATS,
+  PARSEABLE_FORMATS,
+  SAMPLE_MODELS,
+  createModelFromFile,
+  createModelFromSample,
+  getFileExtension,
+  sampleProjectUpdates,
+  type SampleModel,
+} from '@/utils/model-import'
+import type { BuildingInfo, Materials, Openings } from '@/types'
 
-function generateId() {
-  return 'model-' + Math.random().toString(36).slice(2, 11)
-}
-
-const SUPPORTED_FORMATS = ['IFC', 'OBJ', 'GLB', 'GLTF', 'FBX', 'SKP', 'RVT']
-const PARSEABLE_FORMATS = ['GLB', 'GLTF', 'OBJ']
-
-const SAMPLE_MODELS = [
-  {
-    id: 'sample-1',
-    name: 'Lagos Residence',
-    city: 'Lagos, Nigeria',
-    buildingType: 'Residential',
-    floors: 2,
-    floorArea: 320,
-    height: 7.5,
-    length: 14,
-    width: 10,
-    orientation: 180,
-    roofFinish: 'white-reflective',
-    externalWall: 'reinforced-concrete',
-    windowGlass: 'double-low-e',
-    externalShading: true,
-    louvers: true,
-    shadingType: 'fixed-horizontal',
-    numberOfOpenings: 12,
-    detectedSurfaces: 18,
-    detectedOpenings: 12,
-  },
-  {
-    id: 'sample-2',
-    name: 'Abuja Office',
-    city: 'Abuja, Nigeria',
-    buildingType: 'Office',
-    floors: 2,
-    floorArea: 480,
-    height: 9,
-    length: 20,
-    width: 12,
-    orientation: 90,
-    roofFinish: 'light-grey',
-    externalWall: 'concrete-block',
-    windowGlass: 'single-clear',
-    externalShading: false,
-    louvers: false,
-    shadingType: 'none',
-    numberOfOpenings: 18,
-    detectedSurfaces: 22,
-    detectedOpenings: 18,
-  },
-  {
-    id: 'sample-3',
-    name: 'Port Harcourt Apartment',
-    city: 'Port Harcourt, Nigeria',
-    buildingType: 'Residential',
-    floors: 3,
-    floorArea: 410,
-    height: 10.5,
-    length: 16,
-    width: 11,
-    orientation: 270,
-    roofFinish: 'dark-charcoal',
-    externalWall: 'concrete-block',
-    windowGlass: 'single-clear',
-    externalShading: false,
-    louvers: false,
-    shadingType: 'none',
-    numberOfOpenings: 15,
-    detectedSurfaces: 26,
-    detectedOpenings: 15,
-  },
+const PROCESSING_STAGES = [
+  'Reading geometry',
+  'Identifying building surfaces',
+  'Detecting floors',
+  'Identifying walls',
+  'Identifying roof surfaces',
+  'Identifying window openings',
+  'Preparing the building for climate analysis',
 ]
 
 export default function BuildingUpload() {
-  const { addModel, models } = useProject()
+  const { projects, models, activeProject, setActiveProject, addModel, updateProject } = useProject()
   const navigate = useNavigate()
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [uploading, setUploading] = useState(false)
-  const [progress, setProgress] = useState(0)
-  const [status, setStatus] = useState<'idle' | 'uploading' | 'processing' | 'processed' | 'error'>('idle')
-  const [error, setError] = useState<string | null>(null)
-  const [selectedSample, setSelectedSample] = useState<any>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const intervalsRef = useRef<number[]>([])
 
-  const fileExtension = (f: File) => f.name.split('.').pop()?.toUpperCase() ?? ''
+  const urlProjectId = searchParams.get('projectId')
+  const selectedProject = useMemo(
+    () =>
+      projects.find((p) => p.id === urlProjectId) ||
+      (urlProjectId ? null : activeProject ?? projects[0] ?? null),
+    [projects, urlProjectId, activeProject],
+  )
+
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [selectedSample, setSelectedSample] = useState<SampleModel | null>(null)
+  const [status, setStatus] = useState<'idle' | 'uploading' | 'processing' | 'processed'>('idle')
+  const [progress, setProgress] = useState(0)
+  const [stage, setStage] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [attachedName, setAttachedName] = useState<string | null>(null)
+
+  const clearIntervals = () => {
+    intervalsRef.current.forEach((id) => window.clearInterval(id))
+    intervalsRef.current = []
+  }
+
+  useEffect(() => clearIntervals, [])
+
+  // Reset local upload state whenever the target project changes
+  const selectProject = (projectId: string) => {
+    clearIntervals()
+    setSearchParams({ projectId })
+    setSelectedFile(null)
+    setSelectedSample(null)
+    setStatus('idle')
+    setProgress(0)
+    setStage('')
+    setError(null)
+    setAttachedName(null)
+  }
+
+  const projectModels = models.filter((m) => m.projectId === selectedProject?.id)
+  const currentModel = projectModels.find((m) => m.id === selectedProject?.modelId) ?? null
+
+  const preview = useMemo((): { building: BuildingInfo; materials: Materials; openings: Openings; label: string } | null => {
+    if (!selectedProject) return null
+    if (selectedSample) {
+      const patch = sampleProjectUpdates(selectedSample)
+      return {
+        label: `${selectedSample.name} (sample preview for ${selectedProject.name})`,
+        building: patch.buildingInfo,
+        materials: { ...selectedProject.materials, ...patch.materials },
+        openings: patch.openings,
+      }
+    }
+    return {
+      label: selectedProject.name,
+      building: selectedProject.buildingInfo,
+      materials: selectedProject.materials,
+      openings: selectedProject.openings,
+    }
+  }, [selectedProject, selectedSample])
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault()
-    const files = e.dataTransfer.files
-    if (files.length) handleFileSelect(files[0])
+    const file = e.dataTransfer.files?.[0]
+    if (file) handleFileSelect(file)
   }
 
   const handleFileSelect = (file: File) => {
-    const ext = fileExtension(file)
-    if (!ext || !SUPPORTED_FORMATS.includes(ext)) {
+    if (!selectedProject) {
+      setError('Choose a project before uploading a model.')
+      return
+    }
+    const ext = getFileExtension(file)
+    if (!SUPPORTED_FORMATS.includes(ext)) {
       setError(`Format "${ext}" is not supported. Supported: ${SUPPORTED_FORMATS.join(', ')}`)
       return
     }
+    setSelectedSample(null)
     setSelectedFile(file)
+    setAttachedName(null)
+    setStatus('idle')
     setError(null)
   }
 
-  const startUpload = () => {
-    if (!selectedFile) return
-    setUploading(true)
-    setStatus('uploading')
-    setProgress(0)
-    let p = 0
-    const interval = setInterval(() => {
-      p += 10
-      setProgress(p)
-      if (p >= 100) {
-        clearInterval(interval)
-        setStatus('processing')
-        runProcessing()
-      }
-    }, 150)
-  }
-
-  const runProcessing = () => {
-    const stages = [
-      'Reading geometry',
-      'Identifying building surfaces',
-      'Detecting floors',
-      'Identifying walls',
-      'Identifying roof surfaces',
-      'Identifying window openings',
-      'Preparing the building for climate analysis',
-    ]
-    let i = 0
-    const interval = setInterval(() => {
-      setProgress(Math.min(90 + i, 99))
-      if (i >= stages.length) {
-        clearInterval(interval)
-        finishProcessing()
-      }
-      i++
-    }, 400)
-  }
-
-  const finishProcessing = () => {
-    setProgress(100)
-    setStatus('processed')
-    setUploading(false)
-    const ext = fileExtension(selectedFile!)
-    const model = {
-      id: generateId(),
-      name: selectedFile!.name,
-      format: ext,
-      size: selectedFile!.size,
-      url: URL.createObjectURL(selectedFile!),
-      status: 'processed' as const,
-      dimensions: { width: 14, depth: 10, height: 7.5 },
-      floorCount: 2,
-      detectedSurfaces: 18,
-      detectedOpenings: 12,
-      processedAt: new Date().toISOString(),
-    }
+  const finishFileUpload = () => {
+    if (!selectedProject || !selectedFile) return
+    const model = createModelFromFile(selectedFile, selectedProject)
     addModel(model)
+    setProgress(100)
+    setStage('Model ready for climate analysis')
+    setStatus('processed')
+    setAttachedName(model.name)
     setSelectedFile(null)
+  }
+
+  const startUpload = () => {
+    if (!selectedFile || !selectedProject) return
+    clearIntervals()
+    setUploadingState('uploading')
+
+    const uploadTimer = window.setInterval(() => {
+      setProgress((p) => Math.min(p + 10, 100))
+    }, 120)
+    intervalsRef.current.push(uploadTimer)
+
+    const finishUploadTimer = window.setTimeout(() => {
+      window.clearInterval(uploadTimer)
+      setUploadingState('processing')
+      let i = 0
+      const processingTimer = window.setInterval(() => {
+        setStage(PROCESSING_STAGES[Math.min(i, PROCESSING_STAGES.length - 1)])
+        setProgress(Math.min(10 + i * 13, 99))
+        if (i >= PROCESSING_STAGES.length) {
+          clearIntervals()
+          finishFileUpload()
+        }
+        i++
+      }, 320)
+      intervalsRef.current.push(processingTimer)
+    }, 720)
+    // Track timeout for cancellation
+    intervalsRef.current.push(finishUploadTimer as unknown as number)
+  }
+
+  const setUploadingState = (next: 'uploading' | 'processing') => {
+    setStatus(next)
+    setProgress(0)
+    setStage(next === 'uploading' ? `Uploading to ${selectedProject?.name}...` : PROCESSING_STAGES[0])
+  }
+
+  const attachSample = () => {
+    if (!selectedProject || !selectedSample) return
+    const patch = sampleProjectUpdates(selectedSample)
+    updateProject(selectedProject.id, {
+      ...patch,
+      name: selectedProject.name,
+    })
+    const model = createModelFromSample(selectedSample, selectedProject.id)
+    addModel(model)
+    setAttachedName(`${selectedSample.name} (sample building)`)
+    setStatus('processed')
+    setProgress(100)
+    setStage('Sample model ready for climate analysis')
+    setSelectedSample(null)
   }
 
   const cancelUpload = () => {
-    setUploading(false)
+    clearIntervals()
+    setSelectedFile(null)
+    setSelectedSample(null)
     setStatus('idle')
     setProgress(0)
-    setSelectedFile(null)
+    setStage('')
+    setError(null)
   }
 
-  const loadSampleModel = (sample: any) => {
-    setSelectedSample(sample)
-    // Auto-navigate to climate analysis to view the 3D model
+  const goToProject3D = () => {
+    if (!selectedProject) return
+    setActiveProject(selectedProject)
+    navigate(`/projects/${selectedProject.id}`)
+  }
+
+  const goToAnalysis = () => {
+    if (!selectedProject) return
+    setActiveProject(selectedProject)
     navigate('/climate-analysis')
   }
 
-  const handleImport = () => {
-    if (selectedSample) {
-      alert(`Importing sample model: ${selectedSample.name}\n\nThis would load the 3D model into the climate analysis workspace.\n\nRedirecting to Climate Analysis...`)
-      navigate('/climate-analysis')
-      return
-    }
-    startUpload()
+  const isParseableFile = selectedFile
+    ? PARSEABLE_FORMATS.includes(getFileExtension(selectedFile))
+    : false
+
+  if (projects.length === 0) {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-2xl font-bold text-navy-900">Building Model Upload</h1>
+        <Card>
+          <div className="p-10 text-center">
+            <Building2 className="w-10 h-10 text-neutral-400 mx-auto mb-3" />
+            <h2 className="text-base font-semibold text-navy-900 mb-1">Create a project first</h2>
+            <p className="text-sm text-neutral-500 mb-4">
+              Every 3D building model belongs to a project. Create one, then upload or choose a sample model for it.
+            </p>
+            <Button onClick={() => navigate('/new-project')}>Create New Project</Button>
+          </div>
+        </Card>
+      </div>
+    )
   }
 
-  const isParseableFile = selectedFile
-    ? PARSEABLE_FORMATS.includes(fileExtension(selectedFile))
-    : false
+  if (!selectedProject) {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-2xl font-bold text-navy-900">Building Model Upload</h1>
+        <Card>
+          <div className="p-10 text-center">
+            <Building2 className="w-10 h-10 text-neutral-400 mx-auto mb-3" />
+            <h2 className="text-base font-semibold text-navy-900 mb-1">Project not found</h2>
+            <p className="text-sm text-neutral-500 mb-4">Select a valid project to attach your model to.</p>
+            <Button onClick={() => navigate('/building-upload')}>Choose a Project</Button>
+          </div>
+        </Card>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-2">
         <button
-          onClick={() => navigate('/projects')}
+          onClick={() => navigate(`/projects/${selectedProject.id}`)}
           className="flex items-center gap-2 text-sm font-medium text-navy-700 hover:text-navy-900"
         >
-          <ChevronLeft className="w-4 h-4" /> Back to Projects
+          <ChevronLeft className="w-4 h-4" /> Back to {selectedProject.name}
         </button>
       </div>
 
-      <h1 className="text-2xl font-bold text-navy-900">Building Model Upload</h1>
-      <p className="text-neutral-500">
-        Upload your 3D building model for climate analysis. Supported formats:
-        {SUPPORTED_FORMATS.join(', ')}.
-      </p>
+      <div>
+        <h1 className="text-2xl font-bold text-navy-900">Upload Building Model</h1>
+        <p className="text-neutral-500">
+          Models belong to a project. Choose the project below, then upload a file or use a sample building to see its 3D preview.
+        </p>
+      </div>
 
-      {status !== 'idle' && status !== 'processed' && (
+      {/* Project selection */}
+      <Card>
+        <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+          <div className="md:col-span-2">
+            <label className="block text-xs font-semibold text-neutral-500 uppercase mb-1">
+              Project this model is for
+            </label>
+            <select
+              value={selectedProject.id}
+              onChange={(e) => selectProject(e.target.value)}
+              className="w-full px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-navy-900/50"
+            >
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} — {p.location.city} ({p.buildingType})
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-neutral-500 mt-2">
+              {selectedProject.buildingInfo.floors} floors • {selectedProject.buildingInfo.floorArea} m² •{' '}
+              {selectedProject.buildingInfo.length}m × {selectedProject.buildingInfo.width}m •{' '}
+              {selectedProject.buildingInfo.orientation}° from North
+            </p>
+          </div>
+          <div className="flex flex-col items-start md:items-end gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-neutral-500">Current model:</span>
+              <Badge variant={currentModel ? 'success' : 'warning'}>
+                {currentModel ? currentModel.name : 'None attached'}
+              </Badge>
+            </div>
+            <Button variant="outline" size="sm" onClick={goToProject3D}>
+              <Eye className="w-4 h-4 mr-2" /> View Project in 3D
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      {/* Live 3D preview of the selected project / sample */}
+      {preview && (
+        <Card padding="none">
+          <div className="px-5 pt-4 pb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-navy-900">
+                3D Preview — {selectedSample ? selectedSample.name : selectedProject.name}
+              </h3>
+              <p className="text-xs text-neutral-500">
+                {selectedSample ? 'Sample building preview before attaching to this project.' : 'Current building for this project.'} Rotate • Zoom • Pan
+              </p>
+            </div>
+            <Badge variant="neutral">Simulated — Demonstration Data</Badge>
+          </div>
+          <div className="h-[420px] bg-neutral-100 border-y border-neutral-200">
+            <BuildingViewer
+              mode="overall"
+              building={preview.building}
+              materials={preview.materials}
+              openings={preview.openings}
+            />
+          </div>
+        </Card>
+      )}
+
+      {/* Upload progress */}
+      {(status === 'uploading' || status === 'processing') && (
         <Card>
-          <div className="p-4">
+          <div className="p-5">
             <div className="flex items-center gap-3 mb-3">
-              <svg className="w-5 h-5 text-navy-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 3v4M3 17v4M21 13V9M21 7V3M21 7l-8 6M3 7l8-6M21 7l-8 6M3 7l8 6M8 3l8 6M8 13l8-6" /></svg>
-              <span className="font-medium text-navy-900">Model Processing</span>
+              <Upload className="w-5 h-5 text-navy-900" />
+              <div>
+                <p className="font-medium text-navy-900">
+                  {status === 'uploading' ? 'Uploading model...' : 'Processing model geometry...'}
+                </p>
+                <p className="text-xs text-neutral-500">{stage}</p>
+              </div>
             </div>
             <div className="w-full bg-neutral-200 rounded-full h-2">
               <div
@@ -223,95 +337,128 @@ export default function BuildingUpload() {
                 style={{ width: `${progress}%` }}
               />
             </div>
-            <p className="text-xs text-neutral-500 mt-2 text-center">
-              {status === 'uploading' ? 'Uploading model...' : 'Processing model geometry...'}
-            </p>
-            <Button variant="outline" size="sm" onClick={cancelUpload}>
-              Cancel
-            </Button>
+            <div className="flex items-center justify-between mt-3">
+              <span className="text-xs text-neutral-500">{progress}% complete</span>
+              <Button variant="outline" size="sm" onClick={cancelUpload}>
+                Cancel
+              </Button>
+            </div>
           </div>
         </Card>
       )}
 
-      {!selectedFile && !selectedSample && (
+      {/* Success state */}
+      {status === 'processed' && attachedName && (
+        <Card>
+          <div className="p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <CheckCircle2 className="w-6 h-6 text-green-600 shrink-0" />
+              <div>
+                <p className="text-sm font-semibold text-navy-900">
+                  Model attached to {selectedProject.name}
+                </p>
+                <p className="text-xs text-neutral-500">
+                  {attachedName} • {stage}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={goToProject3D}>
+                <Eye className="w-4 h-4 mr-2" /> View 3D Model
+              </Button>
+              <Button variant="outline" size="sm" onClick={goToAnalysis}>
+                <Play className="w-4 h-4 mr-2" /> Run Climate Analysis
+              </Button>
+              <Button variant="ghost" size="sm" onClick={cancelUpload}>
+                Upload Another
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* Dropzone */}
+      {status === 'idle' && !selectedFile && !selectedSample && (
         <div
           onDragOver={(e) => e.preventDefault()}
           onDrop={handleDrop}
-          className="border-2 border-dashed border-neutral-300 rounded-xl bg-neutral-50/50 p-12 text-center hover:border-navy-900/50 hover:bg-navy-50 transition-colors"
+          className="border-2 border-dashed border-neutral-300 rounded-xl bg-neutral-50/50 p-10 text-center hover:border-navy-900/50 hover:bg-navy-50 transition-colors"
         >
           <Upload className="w-10 h-10 text-neutral-400 mx-auto mb-3" />
-          <p className="text-sm font-medium text-navy-900 mb-1">Drag & drop your 3D model here</p>
+          <p className="text-sm font-medium text-navy-900 mb-1">
+            Drag & drop a 3D model for {selectedProject.name}
+          </p>
           <p className="text-xs text-neutral-500 mb-4">or</p>
-          <Button variant="outline" onClick={() => {}} iconLeft={<File className="w-4 h-4 mr-2" />}>
+          <Button
+            variant="outline"
+            onClick={() => fileInputRef.current?.click()}
+            iconLeft={<File className="w-4 h-4 mr-2" />}
+          >
             Browse files
           </Button>
           <input
+            ref={fileInputRef}
             type="file"
             accept=".ifc,.obj,.glb,.gltf,.fbx,.skp,.rvt"
             className="hidden"
             onChange={(e) => {
               if (e.target.files?.[0]) handleFileSelect(e.target.files[0])
+              e.target.value = ''
             }}
           />
           <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs text-neutral-400">
             {SUPPORTED_FORMATS.map((fmt) => (
-              <span key={fmt} className={`px-2 py-1 rounded ${PARSEABLE_FORMATS.includes(fmt) ? 'bg-green-50 text-green-700 border border-green-100' : 'bg-neutral-100 text-neutral-600 border border-neutral-200'}`}>
+              <span
+                key={fmt}
+                className={`px-2 py-1 rounded ${PARSEABLE_FORMATS.includes(fmt) ? 'bg-green-50 text-green-700 border border-green-100' : 'bg-neutral-100 text-neutral-600 border border-neutral-200'}`}
+              >
                 {fmt}
               </span>
             ))}
           </div>
           <p className="mt-3 text-xs text-neutral-500">
-            Formats marked with green are fully parsed in this prototype. Others are available as demonstration imports.
+            Green formats are parsed in this prototype. Others are imported as demonstration models using the project&apos;s 3D preview.
           </p>
         </div>
       )}
 
-      {(selectedFile || selectedSample) && !uploading && status === 'idle' && (
+      {/* Selected file or sample confirmation */}
+      {status === 'idle' && (selectedFile || selectedSample) && (
         <Card>
-          <div className="p-4">
+          <div className="p-5">
             <div className="flex items-center gap-3">
               {selectedFile ? (
-                <>
-                  <File className="w-6 h-6 text-neutral-400" />
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-navy-900">{selectedFile.name}</p>
-                    <p className="text-xs text-neutral-500">
-                      {fileExtension(selectedFile)} • {(selectedFile.size / 1024).toFixed(1)} KB
-                    </p>
-                  </div>
-                  <Button variant="danger" size="sm" onClick={cancelUpload}>
-                    <Trash2 className="w-4 h-4 mr-2" />
-                    Remove
-                  </Button>
-                </>
+                <File className="w-6 h-6 text-neutral-400" />
               ) : (
-                <>
-                  <Building2 className="w-6 h-6 text-neutral-400" />
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-navy-900">{selectedSample.name}</p>
-                    <p className="text-xs text-neutral-500">
-                      {selectedSample.city} • Sample Building
-                    </p>
-                  </div>
-                  <Button variant="danger" size="sm" onClick={() => setSelectedSample(null)}>
-                    <Trash2 className="w-4 h-4 mr-2" />
-                    Remove
-                  </Button>
-                </>
+                <Building2 className="w-6 h-6 text-neutral-400" />
               )}
-            </div>
-            <div className="mt-4">
-              <p className="text-xs font-semibold text-neutral-500 uppercase mb-2">Import Option</p>
-              <Button
-                variant={isParseableFile ? 'primary' : 'outline'}
-                onClick={handleImport}
-                disabled={!isParseableFile && !selectedSample}
-              >
-                {selectedSample ? 'Load Sample Model' : isParseableFile ? 'Import & View in 3D' : 'Import as Demonstration'}
+              <div className="flex-1">
+                <p className="text-sm font-medium text-navy-900">
+                  {selectedFile ? selectedFile.name : selectedSample?.name}
+                </p>
+                <p className="text-xs text-neutral-500">
+                  {selectedFile
+                    ? `${getFileExtension(selectedFile)} • ${(selectedFile.size / 1024).toFixed(1)} KB`
+                    : `${selectedSample?.city} • Sample Building`}
+                  {' → '}
+                  {selectedProject.name}
+                </p>
+              </div>
+              <Button variant="danger" size="sm" onClick={cancelUpload}>
+                <Trash2 className="w-4 h-4 mr-2" /> Remove
               </Button>
-              {!isParseableFile && !selectedSample && (
-                <p className="text-xs text-neutral-500 mt-2">
-                  This format is not natively parsed. Import will create a demonstration model for preview.
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <Button onClick={selectedSample ? attachSample : startUpload}>
+                {selectedSample
+                  ? `Attach Sample to ${selectedProject.name}`
+                  : isParseableFile
+                    ? 'Import & View in 3D'
+                    : 'Import as Demonstration'}
+              </Button>
+              {!selectedSample && !isParseableFile && (
+                <p className="text-xs text-neutral-500">
+                  This format is not natively parsed; a demonstration model will be attached using the 3D preview above.
                 </p>
               )}
             </div>
@@ -325,54 +472,39 @@ export default function BuildingUpload() {
         </div>
       )}
 
-      {status === 'processed' && models.length > 0 && (
-        <Card>
-          <div className="p-5">
-            <h3 className="text-sm font-semibold text-navy-900 mb-4">3D Model Preview</h3>
-            <p className="text-xs text-neutral-500 mb-4">
-              Interactive view of your uploaded building. Rotate • Zoom • Pan • Click to inspect surfaces.
-            </p>
-            <BuildingViewer
-              mode="overall"
-              building={{ buildingType: 'Residential', floors: 2, floorArea: 320, height: 7.5, length: 14, width: 10, orientation: 180, northDirection: 0, rooms: 6, occupancyType: 'Single Family' }}
-              materials={{ externalWall: 'reinforced-concrete', wallThickness: 200, roof: 'metal-aluminium', roofFinish: 'white-reflective', ceiling: 'plasterboard', windowGlass: 'double-low-e', windowFrame: 'aluminium', floor: 'ceramic-tiles', insulation: 'rockwool' }}
-              openings={{ windowToWallRatio: 0.3, windowSizes: '1.2m x 1.2m', windowPositions: 'All facades', windowOrientation: 180, numberOfOpenings: 12, externalShading: true, roofOverhang: 0.9, louvers: true, shadingType: 'fixed-horizontal' }}
-            />
-            <div className="mt-4 grid grid-cols-2 gap-4">
-              <div className="bg-neutral-50 p-3 rounded border border-neutral-200">
-                <p className="text-[10px] font-semibold text-neutral-500 uppercase">Detected Surfaces</p>
-                <p className="text-sm text-navy-900">18</p>
-              </div>
-              <div className="bg-neutral-50 p-3 rounded border border-neutral-200">
-                <p className="text-[10px] font-semibold text-neutral-500 uppercase">Detected Openings</p>
-                <p className="text-sm text-navy-900">12</p>
-              </div>
-            </div>
-          </div>
-        </Card>
-      )}
-
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card>
           <div className="p-5">
-            <h3 className="text-sm font-semibold text-navy-900 mb-3">Sample Models</h3>
-            <p className="text-xs text-neutral-500 mb-4">Try the experience with a sample building.</p>
-            {SAMPLE_MODELS.map((m) => (
-              <div
-                key={m.id}
-                className="flex items-center justify-between p-3 hover:bg-neutral-50 rounded cursor-pointer border border-transparent hover:border-navy-900/30 transition-colors"
-                onClick={() => loadSampleModel(m)}
-              >
-                <div>
-                  <p className="text-sm font-medium text-navy-900">{m.name}</p>
-                  <p className="text-xs text-neutral-500">{m.city}</p>
-                  <p className="text-[10px] text-neutral-400 mt-1">
-                    {m.buildingType} • {m.floors} floors • {m.floorArea}m²
-                  </p>
-                </div>
-                <Eye className="w-4 h-4 text-neutral-400 hover:text-navy-900 transition-colors" />
-              </div>
-            ))}
+            <h3 className="text-sm font-semibold text-navy-900 mb-1">Sample Models</h3>
+            <p className="text-xs text-neutral-500 mb-3">
+              Preview and attach a sample building to {selectedProject.name}.
+            </p>
+            <div className="space-y-1">
+              {SAMPLE_MODELS.map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => {
+                    clearIntervals()
+                    setSelectedFile(null)
+                    setSelectedSample(m)
+                    setStatus('idle')
+                    setError(null)
+                  }}
+                  className={`w-full flex items-center justify-between p-3 text-left hover:bg-neutral-50 rounded border transition-colors ${
+                    selectedSample?.id === m.id ? 'border-navy-900 bg-navy-50/50' : 'border-transparent hover:border-navy-900/30'
+                  }`}
+                >
+                  <div>
+                    <p className="text-sm font-medium text-navy-900">{m.name}</p>
+                    <p className="text-xs text-neutral-500">{m.city}</p>
+                    <p className="text-[10px] text-neutral-400 mt-1">
+                      {m.buildingType} • {m.floors} floors • {m.floorArea}m²
+                    </p>
+                  </div>
+                  <Eye className="w-4 h-4 text-neutral-400" />
+                </button>
+              ))}
+            </div>
           </div>
         </Card>
         <Card>
@@ -390,23 +522,34 @@ export default function BuildingUpload() {
         </Card>
         <Card>
           <div className="p-5">
-            <h3 className="text-sm font-semibold text-navy-900 mb-3">Recent Uploads</h3>
-            {models.length > 0 ? (
+            <h3 className="text-sm font-semibold text-navy-900 mb-3">
+              Models in This Project
+            </h3>
+            {projectModels.length > 0 ? (
               <ul className="space-y-2">
-                {models.slice(0, 5).map((m) => (
+                {projectModels.slice(0, 5).map((m) => (
                   <li key={m.id} className="flex items-center justify-between p-2 bg-neutral-50 rounded">
-                    <div>
-                      <p className="text-xs text-navy-900">{m.name}</p>
+                    <div className="min-w-0">
+                      <p className="text-xs text-navy-900 truncate">{m.name}</p>
                       <p className="text-[10px] text-neutral-500">{m.format} • {m.status}</p>
                     </div>
-                    <Badge variant={m.status === 'processed' ? 'success' : 'warning'} className="text-[10px]">
-                      {m.status}
-                    </Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={m.status === 'processed' ? 'success' : 'warning'} className="text-[10px]">
+                        {m.id === selectedProject.modelId ? 'Active' : m.status}
+                      </Badge>
+                      <button
+                        onClick={goToProject3D}
+                        className="text-navy-700 hover:text-navy-900"
+                        aria-label={`View ${m.name}`}
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-xs text-neutral-500">No uploads yet.</p>
+              <p className="text-xs text-neutral-500">No models attached to this project yet.</p>
             )}
           </div>
         </Card>

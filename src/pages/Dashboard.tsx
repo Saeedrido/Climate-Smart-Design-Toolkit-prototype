@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 
 export default function Dashboard() {
-  const { projects } = useProject()
+  const { projects, activeProject } = useProject()
   const navigate = useNavigate()
 
   const totalProjects = projects.length
@@ -37,7 +37,8 @@ export default function Dashboard() {
   }
 
   const handleUploadModel = () => {
-    navigate('/building-upload')
+    const target = activeProject ?? projects[0]
+    navigate(target ? `/building-upload?projectId=${target.id}` : '/building-upload')
   }
 
   const handleRunAnalysis = () => {

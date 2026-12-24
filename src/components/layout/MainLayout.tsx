@@ -47,7 +47,7 @@ export default function MainLayout() {
     { key: 'Dashboard', label: 'Overview', href: '/', icon: pageIcons.Dashboard },
     { key: 'Projects', label: 'Projects', href: '/projects', icon: pageIcons.Projects },
     { key: 'NewProject', label: 'New Project', href: '/new-project', icon: pageIcons.NewProject },
-    { key: 'BuildingUpload', label: 'Building Models', href: '/building-upload', icon: pageIcons.BuildingUpload },
+    { key: 'BuildingUpload', label: 'Upload Model', href: '/building-upload', icon: pageIcons.BuildingUpload },
     { key: 'ClimateAnalysis', label: 'Climate Analysis', href: '/climate-analysis', icon: pageIcons.ClimateAnalysis },
     { key: 'Recommendations', label: 'Design Recommendations', href: '/recommendations', icon: pageIcons.Recommendations },
     { key: 'CompareDesigns', label: 'Compare Designs', href: '/compare', icon: pageIcons.CompareDesigns },

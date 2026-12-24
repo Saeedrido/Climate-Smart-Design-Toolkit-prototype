@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useProject } from '@/contexts/ProjectContext'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/common/Card'
@@ -9,15 +10,26 @@ import {
   Trash2,
   Copy,
   Building2,
+  Upload,
 } from 'lucide-react'
 import BuildingViewer from '@/components/models/BuildingViewer'
 
 export default function ProjectDetails() {
-  const { projects, activeProject, setActiveProject } = useProject()
+  const { projects, models, activeProject, setActiveProject, addProject, updateProject, deleteProject } = useProject()
   const { id } = useParams()
   const navigate = useNavigate()
+  const [editing, setEditing] = useState(false)
+  const [editName, setEditName] = useState('')
+  const [activeTab, setActiveTab] = useState('Overview')
 
-  const project = activeProject || projects.find((p) => p.id === id) || null
+  const project = projects.find((p) => p.id === id) ?? activeProject ?? null
+  const attachedModel = models.find((m) => m.id === project?.modelId) ?? null
+
+  useEffect(() => {
+    if (project && activeProject?.id !== project.id) {
+      setActiveProject(project)
+    }
+  }, [project?.id, activeProject?.id, setActiveProject])
 
   if (!project) {
     return (
@@ -33,26 +45,49 @@ export default function ProjectDetails() {
   }
 
   const handleViewAnalysis = () => {
+    setActiveProject(project)
     navigate('/climate-analysis')
   }
 
+  const handleUploadModel = () => {
+    setActiveProject(project)
+    navigate(`/building-upload?projectId=${project.id}`)
+  }
+
   const handleEditProject = () => {
-    alert(`Edit project: ${project.name}\nThis would open the project editor to modify all building details including materials, openings, and orientation.`)
+    setEditName(project.name)
+    setEditing(true)
+  }
+
+  const handleSaveEdit = () => {
+    if (!editName.trim()) return
+    updateProject(project.id, { name: editName.trim() })
+    setEditing(false)
   }
 
   const handleDuplicateProject = () => {
-    alert(`Duplicate project: ${project.name}\nThis would create a copy of all building details with a new project ID.`)
+    const copy = {
+      ...project,
+      id: 'proj-' + Math.random().toString(36).slice(2, 11),
+      name: `${project.name} (Copy)`,
+      analysisStatus: 'draft' as const,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }
+    addProject(copy)
+    navigate(`/projects/${copy.id}`)
   }
 
   const handleDeleteProject = () => {
     if (window.confirm(`Are you sure you want to delete "${project.name}"?`)) {
+      deleteProject(project.id)
       navigate('/projects')
     }
   }
 
   const handleArchiveProject = () => {
     if (window.confirm(`Archive "${project.name}"?`)) {
-      alert(`Project "${project.name}" has been archived.`)
+      updateProject(project.id, { analysisStatus: 'archived' })
     }
   }
 
@@ -76,7 +111,11 @@ export default function ProjectDetails() {
             {project.location.city}, {project.location.state} • {project.buildingType}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" size="sm" onClick={handleUploadModel}>
+            <Upload className="w-3 h-3 mr-1" />
+            {project.modelId ? 'Replace Model' : 'Upload Model'}
+          </Button>
           <Button variant="outline" size="sm" onClick={handleEditProject}>
             <Edit className="w-3 h-3 mr-1" />
             Edit
@@ -208,9 +247,15 @@ export default function ProjectDetails() {
             </div>
           </CardContent>
           <CardFooter>
-            <Button variant="primary" onClick={handleViewAnalysis} className="w-full" disabled={!project.modelId}>
-              {project.modelId ? 'Run Climate Analysis' : 'Upload Model First'}
-            </Button>
+            {project.modelId ? (
+              <Button variant="primary" onClick={handleViewAnalysis} className="w-full">
+                Run Climate Analysis
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={handleUploadModel} className="w-full">
+                <Upload className="w-4 h-4 mr-2" /> Upload Model First
+              </Button>
+            )}
           </CardFooter>
         </Card>
       </div>
@@ -241,23 +286,119 @@ export default function ProjectDetails() {
 
       {/* Tabs */}
       <div className="bg-white border border-neutral-200 rounded-lg">
-        <div className="flex border-b border-neutral-200">
-          {[ 'Overview', 'Building Model', 'Building Information', 'Materials', 'Analysis', 'Recommendations', 'Reports' ].map((tab) => (
+        <div className="flex flex-wrap border-b border-neutral-200">
+          {['Overview', 'Building Model', 'Building Information', 'Materials', 'Analysis', 'Recommendations', 'Reports'].map((tab) => (
             <button
               key={tab}
-              className="px-4 py-3 text-sm font-medium border-b-2 border-transparent text-neutral-500 hover:text-navy-900 hover:bg-neutral-50 transition-colors"
-              onClick={() => {}}
+              className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+                activeTab === tab
+                  ? 'border-navy-900 text-navy-900 bg-navy-50/40'
+                  : 'border-transparent text-neutral-500 hover:text-navy-900 hover:bg-neutral-50'
+              }`}
+              onClick={() => setActiveTab(tab)}
             >
               {tab}
             </button>
           ))}
         </div>
-        <div className="p-6 text-center">
-          <p className="text-neutral-500 text-sm">
-            Select a tab to view detailed project information.
-          </p>
+        <div className="p-6">
+          {activeTab === 'Overview' && (
+            <div className="space-y-3 text-sm text-neutral-600">
+              <p>{project.description || 'No description provided for this project.'}</p>
+              <p>
+                <strong className="text-navy-900">Model:</strong>{' '}
+                {project.modelId ? 'Attached and ready for 3D viewing and climate analysis' : 'Not attached yet'}
+              </p>
+              <div className="flex flex-wrap gap-2 pt-2">
+                <Button size="sm" onClick={handleUploadModel}>
+                  <Upload className="w-4 h-4 mr-2" /> {project.modelId ? 'Replace Model' : 'Upload Model'}
+                </Button>
+                <Button variant="outline" size="sm" onClick={handleViewAnalysis}>
+                  Run Climate Analysis
+                </Button>
+              </div>
+            </div>
+          )}
+          {activeTab === 'Building Model' && (
+            <div className="space-y-3 text-sm text-neutral-600">
+              <p>
+                <strong className="text-navy-900">Active model:</strong>{' '}
+                {attachedModel ? attachedModel.name : project.modelId ?? 'None'}
+              </p>
+              {attachedModel && (
+                <p>
+                  Format: {attachedModel.format} • Detected surfaces: {attachedModel.detectedSurfaces ?? '—'} •
+                  Detected openings: {attachedModel.detectedOpenings ?? '—'}
+                </p>
+              )}
+              <Button size="sm" onClick={handleUploadModel}>
+                <Upload className="w-4 h-4 mr-2" /> Upload / Replace Model
+              </Button>
+            </div>
+          )}
+          {activeTab === 'Building Information' && (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+              {Object.entries(project.buildingInfo).map(([key, value]) => (
+                <div key={key} className="bg-neutral-50 p-3 rounded border border-neutral-200">
+                  <p className="text-[10px] font-semibold text-neutral-500 uppercase">{key}</p>
+                  <p className="text-navy-900 font-medium">{String(value)}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          {activeTab === 'Materials' && (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+              {Object.entries(project.materials).map(([key, value]) => (
+                <div key={key} className="bg-neutral-50 p-3 rounded border border-neutral-200">
+                  <p className="text-[10px] font-semibold text-neutral-500 uppercase">{key}</p>
+                  <p className="text-navy-900 font-medium">{String(value)}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          {activeTab === 'Analysis' && (
+            <div className="space-y-3 text-sm text-neutral-600">
+              <p>Status: <strong className="text-navy-900">{project.analysisStatus}</strong> — simulated demonstration data only.</p>
+              <Button size="sm" onClick={handleViewAnalysis}>Open Climate Analysis Workspace</Button>
+            </div>
+          )}
+          {activeTab === 'Recommendations' && (
+            <div className="space-y-3 text-sm text-neutral-600">
+              <p>Review climate-responsive design recommendations generated from simulated analysis.</p>
+              <Button variant="outline" size="sm" onClick={() => navigate('/recommendations')}>
+                View Recommendations
+              </Button>
+            </div>
+          )}
+          {activeTab === 'Reports' && (
+            <div className="space-y-3 text-sm text-neutral-600">
+              <p>Generate a PDF summary report for this project.</p>
+              <Button variant="outline" size="sm" onClick={() => navigate('/reports')}>
+                Generate Report
+              </Button>
+            </div>
+          )}
         </div>
       </div>
+
+      {editing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="fixed inset-0 bg-black/50" onClick={() => setEditing(false)} />
+          <div className="bg-white rounded-lg shadow-xl p-6 w-96 relative space-y-4">
+            <h3 className="text-lg font-semibold text-navy-900">Edit Project Name</h3>
+            <input
+              className="w-full px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-lg text-sm"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              autoFocus
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setEditing(false)}>Cancel</Button>
+              <Button size="sm" onClick={handleSaveEdit}>Save Changes</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

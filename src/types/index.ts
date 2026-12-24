@@ -193,6 +193,7 @@ export interface Recommendation {
 
 export interface UploadedModel {
   id: string
+  projectId: string
   name: string
   format: string
   size: number

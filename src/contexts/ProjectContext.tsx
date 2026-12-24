@@ -64,14 +64,26 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
 
   const addModel = useCallback((model: UploadedModel) => {
     persistence.addModel(model)
+    // A model always belongs to a project — attach it and mark the project ready for analysis
+    persistence.updateProject(model.projectId, {
+      modelId: model.id,
+      modelUrl: model.url,
+      analysisStatus: 'ready',
+    })
     persistence.addActivity({
       id: `act-${Date.now()}`,
+      projectId: model.projectId,
       type: 'model_uploaded',
-      description: `Building model "${model.name}" uploaded and processed`,
+      description: `Building model "${model.name}" uploaded and attached to project`,
       timestamp: new Date().toISOString(),
     })
     setModels(persistence.getModels())
-  }, [])
+    const updatedProjects = persistence.getProjects()
+    setProjects(updatedProjects)
+    if (activeProject?.id === model.projectId) {
+      setActiveProject(updatedProjects.find((p) => p.id === model.projectId) ?? null)
+    }
+  }, [activeProject?.id])
 
   const updateModel = useCallback((id: string, updates: Partial<UploadedModel>) => {
     persistence.updateModel(id, updates)
@@ -79,8 +91,13 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const deleteModel = useCallback((id: string) => {
+    const existing = persistence.getModels().find((m) => m.id === id)
     persistence.deleteModel(id)
+    if (existing && persistence.getProjects().some((p) => p.modelId === id)) {
+      persistence.updateProject(existing.projectId, { modelId: undefined, modelUrl: undefined })
+    }
     setModels(persistence.getModels())
+    setProjects(persistence.getProjects())
   }, [])
 
   return (

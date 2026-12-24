@@ -116,8 +116,9 @@ class PersistenceService {
   }
 
   // ---- Models ----
-  getModels(): UploadedModel[] {
-    return this.getItem<UploadedModel[]>(STORAGE_KEYS.MODELS) ?? []
+  getModels(projectId?: string): UploadedModel[] {
+    const models = this.getItem<UploadedModel[]>(STORAGE_KEYS.MODELS) ?? []
+    return projectId ? models.filter((m) => m.projectId === projectId) : models
   }
 
   addModel(model: UploadedModel): void {
@@ -312,6 +313,53 @@ class PersistenceService {
         },
       ]
       this.saveProjects(seedProjects)
+
+      // Seed models linked to each seeded project
+      const seedModels: UploadedModel[] = [
+        {
+          id: 'model-1',
+          projectId: 'proj-1',
+          name: 'lagos-residence.glb',
+          format: 'GLB',
+          size: 2480000,
+          url: '/models/lagos-residence.glb',
+          status: 'processed',
+          dimensions: { width: 10, depth: 14, height: 7.5 },
+          floorCount: 2,
+          detectedSurfaces: 18,
+          detectedOpenings: 12,
+          processedAt: '2026-11-15T09:05:00Z',
+        },
+        {
+          id: 'model-2',
+          projectId: 'proj-2',
+          name: 'abuja-office.obj',
+          format: 'OBJ',
+          size: 3120000,
+          url: '/models/abuja-office.obj',
+          status: 'processed',
+          dimensions: { width: 12, depth: 20, height: 9 },
+          floorCount: 2,
+          detectedSurfaces: 22,
+          detectedOpenings: 18,
+          processedAt: '2026-11-20T10:15:00Z',
+        },
+        {
+          id: 'model-3',
+          projectId: 'proj-3',
+          name: 'portharcourt-apartment.glb',
+          format: 'GLB',
+          size: 2890000,
+          url: '/models/portharcourt-apartment.glb',
+          status: 'processed',
+          dimensions: { width: 11, depth: 16, height: 10.5 },
+          floorCount: 3,
+          detectedSurfaces: 26,
+          detectedOpenings: 15,
+          processedAt: '2026-11-25T16:50:00Z',
+        },
+      ]
+      this.setItem(STORAGE_KEYS.MODELS, seedModels)
 
       // Add seed activities
       const now = new Date().toISOString()

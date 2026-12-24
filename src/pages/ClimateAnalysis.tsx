@@ -1,8 +1,8 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useProject } from '@/contexts/ProjectContext'
 import { useAnalysis } from '@/contexts/AnalysisContext'
 import { useSettings } from '@/contexts/SettingsContext'
-import type { AnalysisProgress } from '@/types'
 import { Card, Badge } from '@/components/common'
 import { CardHeader, CardTitle, CardDescription, CardContent } from '@/components/common/Card'
 import { Button } from '@/components/common/Button'
@@ -112,20 +112,26 @@ const SURFACE_DATA: Record<string, { temperature: number; exposure: string; fact
 }
 
 export default function ClimateAnalysis() {
-  const { activeProject } = useProject()
+  const { projects, activeProject, setActiveProject } = useProject()
   const { analysisResult, isAnalysing, progress, runAnalysis, clearAnalysis, highlightedSurfaceId } = useAnalysis()
   const { settings } = useSettings()
+  const navigate = useNavigate()
   const [mode, setMode] = useState<'overall' | 'heat' | 'solar' | 'ventilation' | 'cooling'>('overall')
   const [timeOfDay, setTimeOfDay] = useState<'morning' | 'afternoon' | 'evening'>('afternoon')
   const [selectedSurfaceId, setSelectedSurfaceId] = useState<string | null>(null)
 
+  const analysisProject = activeProject ?? projects[0] ?? null
   const sun = SUN_POSITIONS[timeOfDay]
 
   const handleRunAnalysis = () => {
-    if (window.confirm('Run simulated climate analysis on this project?')) {
-      runAnalysis({ id: 'demo' } as any, (p: AnalysisProgress) => {
-        console.log('Progress:', p)
-      })
+    if (!analysisProject) {
+      alert('Create a project first before running climate analysis.')
+      navigate('/new-project')
+      return
+    }
+    if (window.confirm(`Run simulated climate analysis for "${analysisProject.name}"?`)) {
+      setActiveProject(analysisProject)
+      runAnalysis(analysisProject)
     }
   }
 
@@ -142,7 +148,6 @@ export default function ClimateAnalysis() {
     'ground-slab': 'Ground Slab',
   }
 
-  const selectedData = selectedSurfaceId ? SURFACE_DATA[selectedSurfaceId] : null
   const selectedName = selectedSurfaceId ? surfaceNameMap[selectedSurfaceId] : null
 
   // Use analysis result when available, fall back to illustrative defaults
@@ -150,6 +155,18 @@ export default function ClimateAnalysis() {
   const solarResult = analysisResult?.solar
   const ventilationResult = analysisResult?.ventilation
   const coolingResult = analysisResult?.cooling
+
+  const matchedSurface = heatResult?.surfaces.find((s) => s.id === selectedSurfaceId)
+  const selectedData = selectedSurfaceId
+    ? matchedSurface
+      ? {
+          temperature: matchedSurface.temperature,
+          exposure: matchedSurface.exposureLevel,
+          factor: matchedSurface.contributingFactor,
+          improvement: matchedSurface.suggestedImprovement,
+        }
+      : SURFACE_DATA[selectedSurfaceId] ?? null
+    : null
 
   const tariff = settings.electricityTariff || 209.5
 
@@ -161,7 +178,7 @@ export default function ClimateAnalysis() {
     <div className="space-y-6">
       <div className="flex items-center gap-2">
         <button
-          onClick={() => {}}
+          onClick={() => navigate('/projects')}
           className="flex items-center gap-2 text-sm font-medium text-navy-700 hover:text-navy-900"
         >
           <ChevronLeft className="w-4 h-4" /> Back to Projects
@@ -176,12 +193,29 @@ export default function ClimateAnalysis() {
       {/* Run analysis bar */}
       <Card padding="md">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
+          <div className="flex-1">
             <h2 className="text-sm font-semibold text-navy-900">Run Climate Analysis</h2>
-            <p className="text-xs text-neutral-500">
+            <p className="text-xs text-neutral-500 mb-2">
               Simulates solar exposure, heat gain, ventilation, and cooling demand.
               Results are demonstration data only.
             </p>
+            {analysisProject && (
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-medium text-neutral-500">Project:</label>
+                <select
+                  value={analysisProject.id}
+                  onChange={(e) => {
+                    setActiveProject(projects.find((p) => p.id === e.target.value) ?? null)
+                    clearAnalysis()
+                  }}
+                  className="px-3 py-1.5 bg-neutral-50 border border-neutral-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-navy-900/50"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           <div className="flex gap-3">
             <Button variant="primary" onClick={handleRunAnalysis} disabled={isAnalysing} iconLeft={<Play className="w-4 h-4" />}>

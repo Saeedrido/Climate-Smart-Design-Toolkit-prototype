@@ -1,16 +1,40 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useProject } from '@/contexts/ProjectContext'
+import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, File, Upload, Building2, Check } from 'lucide-react'
+import {
+  WALL_MATERIALS,
+  ROOF_MATERIALS,
+  ROOF_FINISHES,
+  CEILING_TYPES,
+  WINDOW_GLASS_TYPES,
+  WINDOW_FRAME_MATERIALS,
+  FLOOR_MATERIALS,
+  INSULATION_TYPES,
+  SHADING_TYPES,
+} from '@/utils/constants'
+import {
+  SUPPORTED_FORMATS,
+  SAMPLE_MODELS,
+  createModelFromFile,
+  createModelFromSample,
+  getFileExtension,
+  sampleProjectUpdates,
+  type SampleModel,
+} from '@/utils/model-import'
 
 const STEPS = [
   { key: 'basic', label: 'Basic Information' },
   { key: 'building', label: 'Building Information' },
   { key: 'materials', label: 'Building Materials' },
   { key: 'openings', label: 'Openings & Shading' },
+  { key: 'model', label: 'Building Model' },
   { key: 'review', label: 'Review & Create' },
 ] as const
+
+type StepKey = (typeof STEPS)[number]['key']
 
 function generateId() {
   return 'proj-' + Math.random().toString(36).slice(2, 11)
@@ -23,8 +47,14 @@ const buildingTypes = [
 ]
 
 export default function NewProject() {
-  const { addProject } = useProject()
-  const [step, setStep] = useState<'basic' | 'building' | 'materials' | 'openings' | 'review'>('basic')
+  const { addProject, addModel, updateProject } = useProject()
+  const navigate = useNavigate()
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [step, setStep] = useState<StepKey>('basic')
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [selectedSample, setSelectedSample] = useState<SampleModel | null>(null)
+  const [modelError, setModelError] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
   const [form, setForm] = useState<any>({
     name: '',
     description: '',
@@ -32,14 +62,14 @@ export default function NewProject() {
     location: { country: 'Nigeria', state: 'Lagos', city: 'Lagos', address: '' },
     buildingInfo: {
       buildingType: 'Residential',
-      floors: 1,
-      floorArea: 0,
-      height: 0,
-      length: 0,
-      width: 0,
-      orientation: 0,
+      floors: 2,
+      floorArea: 320,
+      height: 7.5,
+      length: 14,
+      width: 10,
+      orientation: 180,
       northDirection: 0,
-      rooms: 0,
+      rooms: 6,
       occupancyType: 'Single Family',
     },
     materials: {
@@ -55,12 +85,12 @@ export default function NewProject() {
     },
     openings: {
       windowToWallRatio: 0.3,
-      windowSizes: '',
-      windowPositions: '',
-      windowOrientation: 0,
-      numberOfOpenings: 0,
+      windowSizes: '1.2m x 1.2m',
+      windowPositions: 'All facades',
+      windowOrientation: 180,
+      numberOfOpenings: 12,
       externalShading: false,
-      roofOverhang: 0,
+      roofOverhang: 0.4,
       louvers: false,
       shadingType: 'none',
     },
@@ -70,33 +100,43 @@ export default function NewProject() {
   const progress = ((currentStepIndex + 1) / STEPS.length) * 100
 
   const next = () => {
-    const keys: any[] = STEPS.map((s) => s.key)
-    const nextIdx = currentStepIndex + 1
-    if (nextIdx < keys.length) setStep(keys[nextIdx])
+    const keys: StepKey[] = STEPS.map((s) => s.key)
+    setStep(keys[Math.min(currentStepIndex + 1, keys.length - 1)])
   }
   const prev = () => {
-    const keys: any[] = STEPS.map((s) => s.key)
-    const prevIdx = currentStepIndex - 1
-    if (prevIdx >= 0) setStep(keys[prevIdx])
+    const keys: StepKey[] = STEPS.map((s) => s.key)
+    setStep(keys[Math.max(currentStepIndex - 1, 0)])
   }
 
-  const create = () => {
+  const create = (goToUpload: boolean) => {
+    if (!form.name.trim() || creating) return
+    setCreating(true)
     const project: any = {
       id: generateId(),
       ...form,
+      buildingType: form.buildingInfo.buildingType,
       analysisStatus: 'draft',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }
     addProject(project)
-    window.alert(`Project "${project.name}" created successfully.`)
+
+    // Attach the model chosen in the wizard directly to this new project
+    if (selectedSample) {
+      updateProject(project.id, sampleProjectUpdates(selectedSample))
+      addModel(createModelFromSample(selectedSample, project.id))
+    } else if (selectedFile) {
+      addModel(createModelFromFile(selectedFile, project))
+    }
+
+    navigate(goToUpload ? `/building-upload?projectId=${project.id}` : `/projects/${project.id}`)
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="max-w-3xl mx-auto space-y-6">
       <div className="flex items-center gap-2">
         <button
-          onClick={() => {}}
+          onClick={() => navigate('/projects')}
           className="flex items-center gap-2 text-sm font-medium text-navy-700 hover:text-navy-900"
         >
           <ChevronLeft className="w-4 h-4" /> Back to Projects
@@ -105,7 +145,7 @@ export default function NewProject() {
 
       <h1 className="text-2xl font-bold text-navy-900">Create New Project</h1>
       <p className="text-neutral-500">
-        Define your building project across {STEPS.length} simple steps.
+        Define your building project across {STEPS.length} simple steps, including an optional 3D model.
       </p>
 
       <div className="w-full bg-neutral-200 rounded-full h-2">
@@ -114,7 +154,7 @@ export default function NewProject() {
           style={{ width: `${progress}%` }}
         />
       </div>
-      <div className="flex justify-between text-xs text-neutral-500 mt-1">
+      <div className="flex justify-between text-xs text-neutral-500 gap-1">
         {STEPS.map((s, i) => (
           <span key={s.key} className={`font-medium ${i <= currentStepIndex ? 'text-navy-900' : 'text-neutral-400'}`}>
             {s.label}
@@ -128,7 +168,21 @@ export default function NewProject() {
           {step === 'building' && <BuildingStep form={form} setForm={setForm} />}
           {step === 'materials' && <MaterialsStep form={form} setForm={setForm} />}
           {step === 'openings' && <OpeningsStep form={form} setForm={setForm} />}
-          {step === 'review' && <ReviewStep form={form} />}
+          {step === 'model' && (
+            <ModelStep
+              form={form}
+              selectedFile={selectedFile}
+              setSelectedFile={setSelectedFile}
+              selectedSample={selectedSample}
+              setSelectedSample={setSelectedSample}
+              error={modelError}
+              setError={setModelError}
+              fileInputRef={fileInputRef}
+            />
+          )}
+          {step === 'review' && (
+            <ReviewStep form={form} selectedFile={selectedFile} selectedSample={selectedSample} />
+          )}
         </div>
       </Card>
 
@@ -145,9 +199,14 @@ export default function NewProject() {
             </Button>
           )}
           {step === 'review' && (
-            <Button variant="primary" onClick={create} disabled={!form.name}>
-              Create Project
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => create(true)} disabled={creating}>
+                Create & Upload Model
+              </Button>
+              <Button variant="primary" onClick={() => create(false)} disabled={creating}>
+                {creating ? 'Creating...' : 'Create Project'}
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -182,7 +241,13 @@ function BasicStep({ form, setForm }: { form: any; setForm: any }) {
         <select
           className="w-full px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-navy-900/50"
           value={form.buildingType}
-          onChange={(e) => setForm({ ...form, buildingType: e.target.value })}
+          onChange={(e) =>
+            setForm({
+              ...form,
+              buildingType: e.target.value,
+              buildingInfo: { ...form.buildingInfo, buildingType: e.target.value },
+            })
+          }
         >
           {buildingTypes.map((t) => (
             <option key={t} value={t}>{t}</option>
@@ -325,22 +390,22 @@ function BuildingStep({ form, setForm }: { form: any; setForm: any }) {
 
 function MaterialsStep({ form, setForm }: { form: any; setForm: any }) {
   const fields = [
-    { key: 'externalWall', label: 'External Wall Material', options: ['Concrete Block', 'Reinforced Concrete', 'Brick', 'Stone', 'Compressed Earth Block', 'Hollow Clay Block'] },
+    { key: 'externalWall', label: 'External Wall Material', options: WALL_MATERIALS },
     { key: 'wallThickness', label: 'Wall Thickness (mm)', type: 'number' },
-    { key: 'roof', label: 'Roof Material', options: ['Metal Sheet (Aluminium)', 'Metal Sheet (Zinc)', 'Clay Tiles', 'Concrete Tiles', 'Thatched', 'Flat Concrete'] },
-    { key: 'roofFinish', label: 'Roof Finish / Colour', options: ['Natural (unpainted)', 'White Reflective', 'Light Grey', 'Terracotta', 'Dark Charcoal'] },
-    { key: 'ceiling', label: 'Ceiling Type', options: ['Plasterboard', 'Suspended Acoustic', 'Exposed Slab', 'Timber'] },
-    { key: 'windowGlass', label: 'Window Glass Type', options: ['Single Clear Glass', 'Double Glazed (Low-E)', 'Tinted Glass', 'Reflective Glass', 'Laminated Glass'] },
-    { key: 'windowFrame', label: 'Window Frame Material', options: ['Aluminium', 'uPVC', 'Timber', 'Steel'] },
-    { key: 'floor', label: 'Floor Material', options: ['Ceramic Tiles', 'Terrazzo', 'Polished Concrete', 'Wood', 'Marble'] },
-    { key: 'insulation', label: 'Insulation Type', options: ['None', 'Fiberglass Batts', 'Rockwool', 'Expanded Polystyrene (EPS)', 'Extruded Polystyrene (XPS)', 'Reflective Foil'] },
+    { key: 'roof', label: 'Roof Material', options: ROOF_MATERIALS },
+    { key: 'roofFinish', label: 'Roof Finish / Colour', options: ROOF_FINISHES },
+    { key: 'ceiling', label: 'Ceiling Type', options: CEILING_TYPES },
+    { key: 'windowGlass', label: 'Window Glass Type', options: WINDOW_GLASS_TYPES },
+    { key: 'windowFrame', label: 'Window Frame Material', options: WINDOW_FRAME_MATERIALS },
+    { key: 'floor', label: 'Floor Material', options: FLOOR_MATERIALS },
+    { key: 'insulation', label: 'Insulation Type', options: INSULATION_TYPES },
   ]
 
   return (
     <div className="space-y-4">
       {fields.map((f) => {
         const val = form.materials[f.key]
-        if (f.options) {
+        if ('options' in f && f.options) {
           return (
             <div key={f.key}>
               <label className="block text-sm font-medium text-navy-900 mb-1">{f.label}</label>
@@ -350,7 +415,7 @@ function MaterialsStep({ form, setForm }: { form: any; setForm: any }) {
                 onChange={(e) => setForm({ ...form, materials: { ...form.materials, [f.key]: e.target.value } })}
               >
                 {f.options.map((o) => (
-                  <option key={o} value={o}>{o}</option>
+                  <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>
             </div>
@@ -467,8 +532,8 @@ function OpeningsStep({ form, setForm }: { form: any; setForm: any }) {
           value={form.openings.shadingType}
           onChange={(e) => setForm({ ...form, openings: { ...form.openings, shadingType: e.target.value } })}
         >
-          {['None', 'Fixed Horizontal Louvers', 'Fixed Vertical Fins', 'Adjustable Louvers', 'Deep Roof Overhang', 'External Blinds'].map((t) => (
-            <option key={t} value={t.toLowerCase().replace(/\s+/g, '-')}>{t}</option>
+          {SHADING_TYPES.map((t) => (
+            <option key={t.value} value={t.value}>{t.label}</option>
           ))}
         </select>
       </div>
@@ -476,7 +541,138 @@ function OpeningsStep({ form, setForm }: { form: any; setForm: any }) {
   )
 }
 
-function ReviewStep({ form }: { form: any }) {
+function ModelStep({
+  form,
+  selectedFile,
+  setSelectedFile,
+  selectedSample,
+  setSelectedSample,
+  error,
+  setError,
+  fileInputRef,
+}: {
+  form: any
+  selectedFile: File | null
+  setSelectedFile: (f: File | null) => void
+  selectedSample: SampleModel | null
+  setSelectedSample: (s: SampleModel | null) => void
+  error: string | null
+  setError: (e: string | null) => void
+  fileInputRef: React.RefObject<HTMLInputElement>
+}) {
+  const handleFile = (file: File) => {
+    const ext = getFileExtension(file)
+    if (!SUPPORTED_FORMATS.includes(ext)) {
+      setError(`Format "${ext}" is not supported. Supported: ${SUPPORTED_FORMATS.join(', ')}`)
+      return
+    }
+    setError(null)
+    setSelectedSample(null)
+    setSelectedFile(file)
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="bg-navy-50 border border-navy-100 rounded-lg p-4">
+        <p className="text-sm font-medium text-navy-900">Attach a 3D building model to this project</p>
+        <p className="text-xs text-neutral-600 mt-1">
+          Your model will be linked to <strong>{form.name || 'this project'}</strong> and used for the 3D view and climate analysis.
+          You can skip this step and upload later from the project page.
+        </p>
+      </div>
+
+      {/* Upload file */}
+      <div className="border border-neutral-200 rounded-lg p-4">
+        <p className="text-sm font-medium text-navy-900 mb-1">Upload a model file</p>
+        <p className="text-xs text-neutral-500 mb-3">
+          Supported: {SUPPORTED_FORMATS.join(', ')}
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} iconLeft={<Upload className="w-4 h-4 mr-2" />}>
+            Browse files
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".ifc,.obj,.glb,.gltf,.fbx,.skp,.rvt"
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files?.[0]) handleFile(e.target.files[0])
+              e.target.value = ''
+            }}
+          />
+          {selectedFile && (
+            <div className="flex items-center gap-2 text-xs text-navy-900 bg-neutral-50 border border-neutral-200 rounded px-3 py-2">
+              <File className="w-4 h-4 text-neutral-500" />
+              <span>{selectedFile.name}</span>
+              <Check className="w-4 h-4 text-green-600" />
+              <button
+                onClick={() => setSelectedFile(null)}
+                className="text-neutral-400 hover:text-red-600 ml-1"
+                aria-label="Remove file"
+              >
+                ×
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Sample building */}
+      <div className="border border-neutral-200 rounded-lg p-4">
+        <p className="text-sm font-medium text-navy-900 mb-1">Or start with a sample building</p>
+        <p className="text-xs text-neutral-500 mb-3">
+          Picking a sample loads its realistic 3D building into this project.
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {SAMPLE_MODELS.map((m) => (
+            <button
+              key={m.id}
+              onClick={() => {
+                setSelectedFile(null)
+                setSelectedSample(selectedSample?.id === m.id ? null : m)
+              }}
+              className={`text-left p-3 rounded-lg border transition-colors ${
+                selectedSample?.id === m.id
+                  ? 'border-navy-900 bg-navy-50/50'
+                  : 'border-neutral-200 hover:border-navy-900/40'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <Building2 className="w-4 h-4 text-navy-700" />
+                {selectedSample?.id === m.id && <Check className="w-4 h-4 text-green-600" />}
+              </div>
+              <p className="text-xs font-semibold text-navy-900 mt-2">{m.name}</p>
+              <p className="text-[10px] text-neutral-500">{m.buildingType} • {m.floors} floors</p>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {!selectedFile && !selectedSample && (
+        <p className="text-xs text-neutral-500">
+          No model selected — the project will be created with a procedural 3D building based on your inputs, and you can upload a model anytime later.
+        </p>
+      )}
+
+      {error && (
+        <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+          {error}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ReviewStep({
+  form,
+  selectedFile,
+  selectedSample,
+}: {
+  form: any
+  selectedFile: File | null
+  selectedSample: SampleModel | null
+}) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -490,15 +686,15 @@ function ReviewStep({ form }: { form: any }) {
         </div>
         <div className="bg-neutral-50 p-3 rounded-lg">
           <p className="text-xs font-semibold text-neutral-500 uppercase">Building Type</p>
-          <p className="text-sm text-navy-900">{form.buildingType}</p>
+          <p className="text-sm text-navy-900">{selectedSample ? selectedSample.buildingType : form.buildingType}</p>
         </div>
         <div className="bg-neutral-50 p-3 rounded-lg">
           <p className="text-xs font-semibold text-neutral-500 uppercase">Floors</p>
-          <p className="text-sm text-navy-900">{form.buildingInfo.floors}</p>
+          <p className="text-sm text-navy-900">{selectedSample ? selectedSample.floors : form.buildingInfo.floors}</p>
         </div>
         <div className="bg-neutral-50 p-3 rounded-lg">
           <p className="text-xs font-semibold text-neutral-500 uppercase">Floor Area</p>
-          <p className="text-sm text-navy-900">{form.buildingInfo.floorArea} m²</p>
+          <p className="text-sm text-navy-900">{selectedSample ? selectedSample.floorArea : form.buildingInfo.floorArea} m²</p>
         </div>
         <div className="bg-neutral-50 p-3 rounded-lg">
           <p className="text-xs font-semibold text-neutral-500 uppercase">Roof Material</p>
@@ -519,6 +715,16 @@ function ReviewStep({ form }: { form: any }) {
         <div className="bg-neutral-50 p-3 rounded-lg">
           <p className="text-xs font-semibold text-neutral-500 uppercase">External Shading</p>
           <p className="text-sm text-navy-900">{form.openings.externalShading ? 'Yes' : 'No'}</p>
+        </div>
+        <div className="bg-neutral-50 p-3 rounded-lg md:col-span-2">
+          <p className="text-xs font-semibold text-neutral-500 uppercase">3D Building Model</p>
+          <p className="text-sm text-navy-900">
+            {selectedFile
+              ? `${selectedFile.name} (uploaded file)`
+              : selectedSample
+                ? `${selectedSample.name} (sample building)`
+                : 'Procedural 3D building from project inputs — upload a model later anytime'}
+          </p>
         </div>
       </div>
       <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">

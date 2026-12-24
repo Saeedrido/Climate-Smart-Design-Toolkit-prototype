@@ -15,6 +15,7 @@ import {
   Archive,
   List,
   MoreHorizontal,
+  Upload,
 } from 'lucide-react'
 
 const STATUSES = [
@@ -29,26 +30,32 @@ const STATUSES = [
 const LOCATIONS = ['All', 'Lagos', 'Abuja', 'Port Harcourt', 'Kano', 'Ibadan', 'Enugu'] as const
 
 export default function Projects() {
-  const { projects, updateProject, deleteProject } = useProject()
+  const { projects, addProject, updateProject, deleteProject, setActiveProject } = useProject()
   const navigate = useNavigate()
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [statusFilter, setStatusFilter] = useState('All')
   const [locationFilter, setLocationFilter] = useState('All')
   const [search, setSearch] = useState('')
+  const [sortAsc, setSortAsc] = useState(true)
+  const [showFilters, setShowFilters] = useState(true)
+  const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
   const [archiveConfirmId, setArchiveConfirmId] = useState<string | null>(null)
 
-  const filtered = projects.filter((p) => {
-    const matchesSearch =
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.location.city.toLowerCase().includes(search.toLowerCase())
-    const matchesStatus = statusFilter === 'All' || p.analysisStatus === statusFilter
-    const matchesLocation =
-      locationFilter === 'All' || p.location.city === locationFilter
-    return matchesSearch && matchesStatus && matchesLocation
-  })
+  const filtered = projects
+    .filter((p) => {
+      const matchesSearch =
+        p.name.toLowerCase().includes(search.toLowerCase()) ||
+        p.location.city.toLowerCase().includes(search.toLowerCase())
+      const matchesStatus = statusFilter === 'All' || p.analysisStatus === statusFilter
+      const matchesLocation =
+        locationFilter === 'All' || p.location.city === locationFilter
+      return matchesSearch && matchesStatus && matchesLocation
+    })
+    .sort((a, b) => (sortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name)))
 
   const handleViewProject = (id: string) => {
+    setActiveProject(projects.find((p) => p.id === id) ?? null)
     navigate(`/projects/${id}`)
   }
 
@@ -56,8 +63,13 @@ export default function Projects() {
     navigate('/new-project')
   }
 
+  const handleUploadModel = (id: string) => {
+    setActiveProject(projects.find((p) => p.id === id) ?? null)
+    navigate(`/building-upload?projectId=${id}`)
+  }
+
   const handleEditProject = (id: string) => {
-    alert(`Edit project: ${id}\nThis would open the project editor to modify building details.`)
+    handleViewProject(id)
   }
 
   const handleDuplicateProject = (id: string) => {
@@ -71,8 +83,8 @@ export default function Projects() {
       updatedAt: new Date().toISOString(),
       analysisStatus: 'draft' as const,
     }
-    // Note: addProject is not available here; this is a mock demonstration
-    alert(`Project duplicated: "${duplicated.name}"\nIn production, this would create a copy with a new ID.`)
+    addProject(duplicated)
+    handleViewProject(duplicated.id)
   }
 
   const handleArchiveProject = (id: string) => {
@@ -162,7 +174,7 @@ export default function Projects() {
 
       {/* Controls */}
       <Card padding="sm" className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="relative w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
             <input
@@ -173,28 +185,32 @@ export default function Projects() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as any)}
-            className="bg-neutral-50 border border-neutral-200 rounded-lg text-sm px-3 py-2 focus:outline-none focus:ring-2 focus:ring-navy-900/50"
-          >
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s.charAt(0).toUpperCase() + s.slice(1)}
-              </option>
-            ))}
-          </select>
-          <select
-            value={locationFilter}
-            onChange={(e) => setLocationFilter(e.target.value as any)}
-            className="bg-neutral-50 border border-neutral-200 rounded-lg text-sm px-3 py-2 focus:outline-none focus:ring-2 focus:ring-navy-900/50"
-          >
-            {LOCATIONS.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
+          {showFilters && (
+            <>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as any)}
+                className="bg-neutral-50 border border-neutral-200 rounded-lg text-sm px-3 py-2 focus:outline-none focus:ring-2 focus:ring-navy-900/50"
+              >
+                {STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s.charAt(0).toUpperCase() + s.slice(1)}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={locationFilter}
+                onChange={(e) => setLocationFilter(e.target.value as any)}
+                className="bg-neutral-50 border border-neutral-200 rounded-lg text-sm px-3 py-2 focus:outline-none focus:ring-2 focus:ring-navy-900/50"
+              >
+                {LOCATIONS.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -212,16 +228,18 @@ export default function Projects() {
             <List className="w-5 h-5" />
           </button>
           <button
+            onClick={() => setSortAsc((s) => !s)}
             className="p-2 rounded bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
             aria-label="Sort projects by name"
-            title="Sort"
+            title={`Sort by name (${sortAsc ? 'A–Z' : 'Z–A'})`}
           >
             <SortAsc className="w-5 h-5" />
           </button>
           <button
-            className="p-2 rounded bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
-            aria-label="Filter projects"
-            title="Filter"
+            onClick={() => setShowFilters((f) => !f)}
+            className={`p-2 rounded ${showFilters ? 'bg-navy-900 text-white' : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'}`}
+            aria-label="Toggle filters"
+            title="Toggle status and location filters"
           >
             <Filter className="w-5 h-5" />
           </button>
@@ -240,6 +258,7 @@ export default function Projects() {
                 onDuplicate={handleDuplicateProject}
                 onArchive={handleArchiveProject}
                 onDelete={handleDeleteProject}
+                onUploadModel={handleUploadModel}
               />
             ))
           ) : (
@@ -310,18 +329,48 @@ export default function Projects() {
                       {new Date(p.updatedAt).toLocaleDateString()}
                     </td>
                     <td className="py-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => handleViewProject(p.id)}>
-                          <span className="sr-only">View project</span>
+                      <div className="flex items-center justify-end gap-2 relative">
+                        <Button variant="outline" size="sm" onClick={() => handleUploadModel(p.id)}>
+                          <Upload className="w-3 h-3 mr-1" /> Model
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => handleViewProject(p.id)} title="View project">
                           <Building2 className="w-4 h-4" />
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => handleEditProject(p.id)}>
+                        <Button variant="ghost" size="sm" onClick={() => handleEditProject(p.id)} title="Edit project">
                           <Edit className="w-4 h-4" />
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => handleDuplicateProject(p.id)}>
+                        <Button variant="ghost" size="sm" onClick={() => handleDuplicateProject(p.id)} title="Duplicate project">
                           <Copy className="w-4 h-4" />
                         </Button>
-                        <MoreHorizontal className="w-4 h-4 text-neutral-400 cursor-default" />
+                        <button
+                          onClick={() => setMenuOpenId(menuOpenId === p.id ? null : p.id)}
+                          className="p-2 rounded hover:bg-neutral-200 text-neutral-600"
+                          aria-label="More actions"
+                        >
+                          <MoreHorizontal className="w-4 h-4" />
+                        </button>
+                        {menuOpenId === p.id && (
+                          <div className="absolute right-0 top-9 z-10 bg-white border border-neutral-200 rounded-lg shadow-lg py-1 w-40 text-left">
+                            <button
+                              onClick={() => { setMenuOpenId(null); handleUploadModel(p.id) }}
+                              className="w-full px-3 py-2 text-xs hover:bg-neutral-50 text-left flex items-center gap-2"
+                            >
+                              <Upload className="w-3 h-3" /> Upload Model
+                            </button>
+                            <button
+                              onClick={() => { setMenuOpenId(null); handleArchiveProject(p.id) }}
+                              className="w-full px-3 py-2 text-xs hover:bg-neutral-50 text-left flex items-center gap-2"
+                            >
+                              <Archive className="w-3 h-3" /> Archive
+                            </button>
+                            <button
+                              onClick={() => { setMenuOpenId(null); handleDeleteProject(p.id) }}
+                              className="w-full px-3 py-2 text-xs hover:bg-red-50 text-red-700 text-left flex items-center gap-2"
+                            >
+                              <Trash2 className="w-3 h-3" /> Delete
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -348,6 +397,7 @@ function ProjectCard({
   onDuplicate,
   onArchive,
   onDelete,
+  onUploadModel,
 }: {
   project: import('@/types').Project
   onView: (id: string) => void
@@ -355,6 +405,7 @@ function ProjectCard({
   onDuplicate: (id: string) => void
   onArchive: (id: string) => void
   onDelete: (id: string) => void
+  onUploadModel: (id: string) => void
 }) {
   return (
     <Card
@@ -389,6 +440,12 @@ function ProjectCard({
             {new Date(project.updatedAt).toLocaleDateString()}
           </span>
           <div className="flex gap-1">
+            <Button variant="outline" size="sm" onClick={(e) => {
+              e.stopPropagation()
+              onUploadModel(project.id)
+            }}>
+              <Upload className="w-3 h-3 mr-1" /> Model
+            </Button>
             <Button variant="outline" size="sm" onClick={(e) => {
               e.stopPropagation()
               onView(project.id)
