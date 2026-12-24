@@ -322,6 +322,7 @@ export default function BuildingUpload() {
             <BuildingViewer
               mode="normal"
               modelKind={deriveModelKind(selectedProject, currentModel)}
+              modelFormat={currentModel?.format ?? null}
               modelUrl={currentModel?.url ?? null}
               building={preview.building}
               materials={preview.materials}

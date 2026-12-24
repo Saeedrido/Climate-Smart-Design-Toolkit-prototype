@@ -45,14 +45,20 @@ export const modelDb = {
     })
   },
 
-  // Retrieve a model's ArrayBuffer by ID
-  async get(id: string): Promise<ArrayBuffer | null> {
+  // Retrieve a model's data and metadata by ID
+  async get(id: string): Promise<{
+    id: string
+    projectId: string
+    data: ArrayBuffer
+    name: string
+    format: string
+  } | null> {
     const db = await openDB()
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly')
       const store = tx.objectStore(STORE_NAME)
       const req = store.get(id)
-      req.onsuccess = () => resolve(req.result?.data || null)
+      req.onsuccess = () => resolve(req.result || null)
       req.onerror = () => reject(req.error)
     })
   },

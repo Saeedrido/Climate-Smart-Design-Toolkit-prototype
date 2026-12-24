@@ -36,6 +36,7 @@ export interface BuildingViewerProps {
   openings?: Openings
   modelKind?: ModelKind
   modelUrl?: string | null
+  modelFormat?: string | null
   analysisResult?: AnalysisResult | null
   timeOfDay?: TimeOfDay
   selectedSurfaceId?: string | null
@@ -446,6 +447,7 @@ export function BuildingViewer({
   openings,
   modelKind: explicitKind,
   modelUrl = null,
+  modelFormat = null,
   analysisResult = null,
   timeOfDay = 'afternoon',
   selectedSurfaceId = null,
@@ -473,6 +475,7 @@ export function BuildingViewer({
   const [uploadedModelGroup, setUploadedModelGroup] = useState<THREE.Group | null>(null)
   const [uploadedModelReady, setUploadedModelReady] = useState(false)
   const [resolvedModelUrl, setResolvedModelUrl] = useState<string | null>(null)
+  const [indexedDbFormat, setIndexedDbFormat] = useState<string | null>(null)
 
   // Resolve idb: URLs from IndexedDB into blob URLs that 3D loaders can fetch
   useEffect(() => {
@@ -484,11 +487,13 @@ export function BuildingViewer({
     let cancelled = false
     ;(async () => {
       try {
-        const arrayBuffer = await modelDb.get(modelId)
-        if (!arrayBuffer || cancelled) return
+        const result = await modelDb.get(modelId)
+        if (!result || cancelled) return
+        const arrayBuffer = result.data
         const blob = new Blob([arrayBuffer], { type: 'application/octet-stream' })
         const blobUrl = URL.createObjectURL(blob)
         if (!cancelled) setResolvedModelUrl(blobUrl)
+        if (!cancelled && result.format) setIndexedDbFormat(result.format)
       } catch (err) {
         console.error('[BuildingViewer] Failed to read model from IndexedDB:', err)
         if (!cancelled) setModelLoadError(true)
@@ -501,9 +506,10 @@ export function BuildingViewer({
   }, [modelUrl])
 
   const effectiveUrl = resolvedModelUrl || modelUrl
-  const ext = effectiveUrl ? effectiveUrl.split('.').pop()?.toLowerCase() : ''
-  const isGltf = ext === 'gltf' || ext === 'glb'
-  const isFbx = ext === 'fbx'
+  const explicitFormat = modelFormat ? modelFormat.toLowerCase() : indexedDbFormat ? indexedDbFormat.toLowerCase() : ''
+  const urlExt = effectiveUrl ? effectiveUrl.split('.').pop()?.toLowerCase() : ''
+  const isGltf = explicitFormat === 'gltf' || explicitFormat === 'glb' || urlExt === 'gltf' || urlExt === 'glb'
+  const isFbx = explicitFormat === 'fbx' || urlExt === 'fbx'
 
   // Revoke blob URLs when they change or component unmounts
   const blobUrlRef = useRef<string | null>(null)
