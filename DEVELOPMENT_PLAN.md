@@ -2,7 +2,7 @@
 # Climate-Smart Design Toolkit
 
 **Version:** 1.0  
-**Status:** Phase 6 — Project comparison (COMPLETE)  
+**Status:** Phase 7 — Reports and project history (COMPLETE)  
 **Stack:** React 18 + TypeScript + Vite + Tailwind CSS + Three.js / React Three Fiber + React Router + React Hook Form + Zod + jspdf + Lucide React + localStorage persistence
 
 ---
@@ -173,21 +173,22 @@ Each phase must be: implemented → tested → linted → built → committed �
 
 ---
 
-### PHASE 7: Reports and project history
+### PHASE 7: Reports and project history (COMPLETE)
 
 **Tasks:**
-- [ ] Report Generation page
-- [ ] PDF report generation (real downloadable file via jspdf)
-- [ ] Report contents: overview, location, building info, materials, orientation, model preview, heat, solar, ventilation, cooling, recommendations, comparison, summary, limitations
-- [ ] Download PDF, view report, generate new report, view report history
-- [ ] Project History page (activity log, filters, search)
-- [ ] Report history listing
+- [x] Report Generation page with real PDF download via jspdf + html2canvas
+- [x] Report contents: project overview, location, building info, materials, orientation, model preview, heat, solar, ventilation, cooling, recommendations, comparison, summary, limitations
+- [x] Download PDF as real file
+- [x] View report preview
+- [x] Report history with persistence
+- [x] Project History page with activity log from persistence
+- [x] Activity recording for project CRUD, model upload, analysis, reports
 
 **Acceptance Criteria:**
-- PDF downloads as real file
-- Report contains all required sections
-- Report history persists
-- Project history shows activities
+- [x] PDF downloads as real file
+- [x] Report contains all required sections
+- [x] Report history persists
+- [x] Project history shows real activities
 
 **Commit:** `feat: implement report generation and project history`
 

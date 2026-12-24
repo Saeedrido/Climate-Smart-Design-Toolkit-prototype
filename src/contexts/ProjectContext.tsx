@@ -34,11 +34,25 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
 
   const addProject = useCallback((project: Project) => {
     persistence.addProject(project)
+    persistence.addActivity({
+      id: `act-${Date.now()}`,
+      projectId: project.id,
+      type: 'project_created',
+      description: `Project "${project.name}" created via New Project wizard`,
+      timestamp: new Date().toISOString(),
+    })
     setProjects(persistence.getProjects())
   }, [])
 
   const updateProject = useCallback((id: string, updates: Partial<Project>) => {
     persistence.updateProject(id, updates)
+    persistence.addActivity({
+      id: `act-${Date.now()}`,
+      projectId: id,
+      type: 'project_modified',
+      description: 'Building information updated',
+      timestamp: new Date().toISOString(),
+    })
     setProjects(persistence.getProjects())
   }, [])
 
@@ -50,6 +64,12 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
 
   const addModel = useCallback((model: UploadedModel) => {
     persistence.addModel(model)
+    persistence.addActivity({
+      id: `act-${Date.now()}`,
+      type: 'model_uploaded',
+      description: `Building model "${model.name}" uploaded and processed`,
+      timestamp: new Date().toISOString(),
+    })
     setModels(persistence.getModels())
   }, [])
 
