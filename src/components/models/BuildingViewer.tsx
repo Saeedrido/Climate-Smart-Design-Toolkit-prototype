@@ -5,9 +5,8 @@
 // procedural placeholder. Falls back to the procedural architectural building only
 // when no model is attached or the model fails to load.
 import React, { useMemo, useRef, useState, useEffect, Suspense } from 'react'
-import { Canvas, useThree, useLoader } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls, ContactShadows, Environment, Lightformer } from '@react-three/drei'
-import { GLTFLoader } from 'three-stdlib'
 import * as THREE from 'three'
 import type { AnalysisResult, BuildingInfo, Materials, Openings } from '@/types'
 import { BuildingFloor } from './BuildingFloor'
@@ -27,6 +26,7 @@ import {
   type ViewerMode,
 } from '@/utils/building-model'
 import { FbxModelLoader } from './FbxModelLoader'
+import { GltfModelLoader } from './GltfModelLoader'
 
 export interface BuildingViewerProps {
   mode?: ViewerMode | 'overall' | 'cooling'
@@ -512,28 +512,6 @@ export function BuildingViewer({
     }
   }, [])
 
-  // Load GLTF/GLB model using R3F's useLoader (handles data URLs correctly)
-  const loaderUrl: string = modelUrl && isGltf ? modelUrl : ''
-  const gltfResult = useLoader(GLTFLoader, loaderUrl)
-
-  useEffect(() => {
-    if (!isGltf || !gltfResult) return
-
-    // useLoader can return a single GLTF or an array of GLTFs
-    const results = Array.isArray(gltfResult) ? gltfResult : [gltfResult]
-    const first = results[0]
-    if (!first || !first.scene) return
-
-    // Dispose previous model
-    if (uploadedModelGroup) {
-      disposeGroup(uploadedModelGroup)
-    }
-    captureOriginalColors(first.scene)
-    setUploadedModelGroup(first.scene)
-    setUploadedModelReady(true)
-    setModelLoadError(false)
-  }, [gltfResult, isGltf, uploadedModelGroup])
-
   const normalisedMode: ViewerMode =
     mode === 'heat' || mode === 'solar' || mode === 'ventilation' ? mode : 'normal'
 
@@ -577,24 +555,39 @@ export function BuildingViewer({
           uploadedModelReady={uploadedModelReady}
         />
 
-        {/* Load real uploaded model — FBX via custom loader (base64-safe), GLTF via useLoader */}
-        {modelUrl && !modelLoadError && normalisedMode === 'normal' && isFbx && (
+        {/* Load real uploaded model — FBX via FbxModelLoader, GLTF via GltfModelLoader */}
+        {modelUrl && !modelLoadError && normalisedMode === 'normal' && (isGltf || isFbx) && (
           <Suspense fallback={null}>
-            <FbxModelLoader
-              modelUrl={modelUrl}
-              onLoad={(group) => {
-                // Dispose previous model
-                if (uploadedModelGroup) {
-                  disposeGroup(uploadedModelGroup)
-                }
-                setUploadedModelGroup(group)
-                setUploadedModelReady(true)
-                setModelLoadError(false)
-              }}
-              onError={() => {
-                setModelLoadError(true)
-              }}
-            />
+            {isGltf ? (
+              <GltfModelLoader
+                modelUrl={modelUrl}
+                onLoad={(group) => {
+                  // Dispose previous model
+                  if (uploadedModelGroup) {
+                    disposeGroup(uploadedModelGroup)
+                  }
+                  setUploadedModelGroup(group)
+                  setUploadedModelReady(true)
+                  setModelLoadError(false)
+                }}
+              />
+            ) : (
+              <FbxModelLoader
+                modelUrl={modelUrl}
+                onLoad={(group) => {
+                  // Dispose previous model
+                  if (uploadedModelGroup) {
+                    disposeGroup(uploadedModelGroup)
+                  }
+                  setUploadedModelGroup(group)
+                  setUploadedModelReady(true)
+                  setModelLoadError(false)
+                }}
+                onError={() => {
+                  setModelLoadError(true)
+                }}
+              />
+            )}
           </Suspense>
         )}
       </Canvas>
