@@ -633,18 +633,20 @@ export function BuildingViewer({
           uploadedModelReady={uploadedModelReady}
         />
 
-        {/* Load real uploaded model — FBX via FbxModelLoader, GLTF via GltfModelLoader */}
-        {effectiveUrl && !modelLoadError && normalisedMode === 'normal' && (isGltf || isFbx) && (
+        {/* Load real uploaded model — FBX via FbxModelLoader, GLTF via GltfModelLoader.
+            Only render when resolvedModelUrl (blob URL from IndexedDB) is available,
+            so we never pass an idb: URL to the loaders. */}
+        {resolvedModelUrl && !modelLoadError && normalisedMode === 'normal' && (isGltf || isFbx) && (
           <Suspense fallback={null}>
             {isGltf ? (
               <GltfModelLoader
-                modelUrl={effectiveUrl}
+                modelUrl={resolvedModelUrl}
                 onLoad={onModelLoad}
                 onError={onModelLoadError}
               />
             ) : (
               <FbxModelLoader
-                modelUrl={effectiveUrl}
+                modelUrl={resolvedModelUrl}
                 onLoad={onModelLoad}
                 onError={onModelLoadError}
               />
