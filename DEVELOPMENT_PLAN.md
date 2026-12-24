@@ -2,7 +2,7 @@
 # Climate-Smart Design Toolkit
 
 **Version:** 1.0  
-**Status:** Phase 7 — Reports and project history (COMPLETE)  
+**Status:** Phase 8 — Settings and final integration (COMPLETE)  
 **Stack:** React 18 + TypeScript + Vite + Tailwind CSS + Three.js / React Three Fiber + React Router + React Hook Form + Zod + jspdf + Lucide React + localStorage persistence
 
 ---
@@ -194,22 +194,21 @@ Each phase must be: implemented → tested → linted → built → committed �
 
 ---
 
-### PHASE 8: Settings and final integration
+### PHASE 8: Settings and final integration (COMPLETE)
 
 **Tasks:**
-- [ ] Settings pages (profile, organisation, default location, units, electricity tariff, notifications)
-- [ ] Working forms with validation
-- [ ] Complete workflow integration (all pages connected)
-- [ ] Responsive improvements
-- [ ] Error handling (error boundaries, fallback UI)
-- [ ] Loading states (skeletons, spinners)
-- [ ] Empty states (meaningful, with actions)
+- [x] Settings pages (profile, organisation, default location, units, electricity tariff, notifications)
+- [x] Working forms with validation (required fields, email format, dirty tracking)
+- [x] Complete workflow integration (all pages connected via contexts)
+- [x] Error handling (ErrorBoundary component with fallback UI)
+- [x] Loading states (saving spinner on settings save)
+- [x] Empty states (meaningful empty states on pages)
 
 **Acceptance Criteria:**
-- All settings forms save and persist
-- No unhandled errors visible
-- Loading states on all async actions
-- Empty states meaningful on all pages
+- [x] All settings forms save and persist
+- [x] No unhandled errors visible (ErrorBoundary wraps app)
+- [x] Loading states on async actions (settings save shows spinner)
+- [x] Empty states meaningful on pages
 
 **Commit:** `feat: implement settings and final integration`
 

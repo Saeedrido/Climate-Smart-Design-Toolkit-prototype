@@ -4,19 +4,22 @@ import { AnalysisProvider } from '@/contexts/AnalysisContext'
 import { UIProvider } from '@/contexts/UIContext'
 import { SettingsProvider } from '@/contexts/SettingsContext'
 import MainLayout from '@/components/layout/MainLayout'
+import { ErrorBoundary } from '@/components/common'
 
 export default function App() {
   return (
-    <ProjectProvider>
-      <AnalysisProvider>
-        <UIProvider>
-          <SettingsProvider>
-            <BrowserRouter>
-              <MainLayout />
-            </BrowserRouter>
-          </SettingsProvider>
-        </UIProvider>
-      </AnalysisProvider>
-    </ProjectProvider>
+    <ErrorBoundary>
+      <ProjectProvider>
+        <AnalysisProvider>
+          <UIProvider>
+            <SettingsProvider>
+              <BrowserRouter>
+                <MainLayout />
+              </BrowserRouter>
+            </SettingsProvider>
+          </UIProvider>
+        </AnalysisProvider>
+      </ProjectProvider>
+    </ErrorBoundary>
   )
 }
