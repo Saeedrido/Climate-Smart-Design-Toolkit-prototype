@@ -39,3 +39,68 @@
     display: none;
   }
 }
+
+/* Animated building — login page left panel */
+@keyframes panePushPull {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.07);
+    filter: brightness(1.15);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes buildingFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-12px);
+  }
+}
+
+@keyframes lightSweep {
+  0% {
+    transform: translateX(-120px) translateY(-120px) rotate(-20deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.35;
+  }
+  80% {
+    opacity: 0.35;
+  }
+  100% {
+    transform: translateX(520px) translateY(260px) rotate(-20deg);
+    opacity: 0;
+  }
+}
+
+.animate-building {
+  animation: buildingFloat 8s ease-in-out infinite;
+}
+
+.glass-pane {
+  transform-origin: center;
+  will-change: transform, filter;
+}
+
+.animate-sweep {
+  animation: lightSweep 10s ease-in-out infinite;
+}
+
+/* Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .animate-building,
+  .animate-building .glass-pane,
+  .animate-sweep {
+    animation: none !important;
+  }
+}
+
