@@ -158,6 +158,20 @@ interface SceneProps {
   uploadedModelReady: boolean
 }
 
+// Renders an externally-loaded Three.js group into the R3F scene
+function UploadedModelGroup({ group }: { group: THREE.Group }) {
+  const { scene } = useThree()
+
+  useEffect(() => {
+    scene.add(group)
+    return () => {
+      scene.remove(group)
+    }
+  }, [scene, group])
+
+  return null
+}
+
 function Scene({
   modelKind,
   width,
@@ -325,11 +339,8 @@ function Scene({
 
       {/* RENDER EITHER UPLOADED MODEL OR PROCEDURAL BUILDING */}
       {uploadedModelGroup && uploadedModelReady ? (
-        // Real uploaded building — apply analysis colors, never replace with procedural
-        <primitive
-          object={uploadedModelGroup}
-          key={uploadedModelReady ? 'uploaded-model' : 'procedural-building'}
-        />
+        // Real uploaded building — add directly to R3F scene via useThree
+        <UploadedModelGroup group={uploadedModelGroup} />
       ) : (
         // Procedural architectural building (default / fallback)
         <>
@@ -354,7 +365,6 @@ function Scene({
               </mesh>
             </group>
           ))}
-
           {/* Floors */}
           {Array.from({ length: floors }, (_, i) => (
             <BuildingFloor
@@ -375,7 +385,6 @@ function Scene({
               externalShading={externalShading}
             />
           ))}
-
           {/* Roof */}
           {modelKind === 'residential' ? (
             <PitchedRoof
