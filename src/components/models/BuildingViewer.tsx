@@ -5,8 +5,9 @@
 // procedural placeholder. Falls back to the procedural architectural building only
 // when no model is attached or the model fails to load.
 import React, { useCallback, useMemo, useRef, useState, useEffect, Suspense } from 'react'
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, useThree, useLoader } from '@react-three/fiber'
 import { OrbitControls, ContactShadows, Environment, Lightformer } from '@react-three/drei'
+import { GLTFLoader } from 'three-stdlib'
 import * as THREE from 'three'
 import type { AnalysisResult, BuildingInfo, Materials, Openings } from '@/types'
 import { BuildingFloor } from './BuildingFloor'
@@ -339,7 +340,7 @@ function Scene({
 
       {/* RENDER EITHER UPLOADED MODEL OR PROCEDURAL BUILDING */}
       {uploadedModelGroup && uploadedModelReady ? (
-        // Real uploaded building — add directly to R3F scene via useThree
+        // Real uploaded building — apply analysis colors, never replace with procedural
         <UploadedModelGroup group={uploadedModelGroup} />
       ) : (
         // Procedural architectural building (default / fallback)
