@@ -2,7 +2,7 @@
 # Climate-Smart Design Toolkit
 
 **Version:** 1.0  
-**Status:** Phase 5 — Recommendation engine (COMPLETE)  
+**Status:** Phase 6 — Project comparison (COMPLETE)  
 **Stack:** React 18 + TypeScript + Vite + Tailwind CSS + Three.js / React Three Fiber + React Router + React Hook Form + Zod + jspdf + Lucide React + localStorage persistence
 
 ---
@@ -152,22 +152,22 @@ Each phase must be: implemented → tested → linted → built → committed �
 
 ---
 
-### PHASE 6: Project comparison
+### PHASE 6: Project comparison (COMPLETE)
 
 **Tasks:**
-- [ ] Compare Designs page
-- [ ] Select Design A and Design B configurations
-- [ ] Comparison metrics: solar exposure, heat gain, ventilation, cooling energy, cooling costs
-- [ ] Comparison charts
-- [ ] Performance indicators
-- [ ] Improvement percentages
-- [ ] Professional summary (which design performs better)
+- [x] Compare Designs page
+- [x] Select Design A and Design B configurations from existing projects
+- [x] Comparison metrics: solar exposure, heat gain, ventilation, cooling energy, cooling costs
+- [x] Comparison charts (monthly cooling energy bar chart)
+- [x] Performance indicators (metric cards with change %)
+- [x] Improvement percentages (solar, heat, ventilation, cooling, cost)
+- [x] Professional summary (which design performs better)
 
 **Acceptance Criteria:**
-- At least two designs comparable
-- Charts render correctly
-- Improvement percentages calculated
-- Summary states winner clearly
+- [x] At least two designs comparable
+- [x] Charts render correctly
+- [x] Improvement percentages calculated
+- [x] Summary states winner clearly
 
 **Commit:** `feat: implement project comparison`
 
