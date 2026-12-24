@@ -129,8 +129,12 @@ export function FbxModelLoader({
         maxDim: maxDim.toFixed(2),
       })
 
-      // Center the model at origin
-      group.position.sub(center)
+      // Center each mesh at origin (preserves hierarchy and individual transforms)
+      group.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.position.sub(center)
+        }
+      })
 
       // Scale to fit within a reasonable viewing volume (target ~10 units max dimension)
       const targetMaxDim = 10
