@@ -255,6 +255,35 @@ function SunIndicator({ azimuth, altitude }: { azimuth: number; altitude: number
   )
 }
 
+// Shadow plane that stretches based on sun position for solar mode
+function ShadowPlane({ sunPosition, timeOfDay }: { sunPosition: { azimuth: number; altitude: number }; timeOfDay: string }) {
+  const ref = useRef<THREE.Mesh>(null)
+
+  // Shadow direction is opposite to sun; length depends on sun altitude
+  useFrame(() => {
+    const az = ((sunPosition.azimuth || 180) * Math.PI) / 180
+    const al = Math.max(5, (sunPosition.altitude || 60) * Math.PI) / 180
+    const shadowLen = 6 / Math.tan(al) // longer shadows when sun is low
+    const dx = -shadowLen * Math.cos(al) * Math.sin(az)
+    const dz = -shadowLen * Math.cos(al) * Math.cos(az)
+
+    if (ref.current) {
+      // Scale and rotate the shadow plane
+      ref.current.scale.set(shadowLen / 4, shadowLen / 4, 1)
+      ref.current.rotation.z = Math.atan2(dx, dz)
+      ref.current.position.set(dx / 2, -0.19, dz / 2)
+    }
+  })
+
+  const shadowColor = timeOfDay === 'evening' ? '#1e1b4b' : '#334155'
+  return (
+    <mesh ref={ref} position={[0, -0.19, 0]} rotation={[0, 0, 0]}>
+      <planeGeometry args={[8, 8]} />
+      <meshStandardMaterial color={shadowColor} transparent opacity={0.35} />
+    </mesh>
+  )
+}
+
 interface BuildingViewerProps {
   mode: ViewMode
   building?: BuildingInfo
@@ -262,6 +291,8 @@ interface BuildingViewerProps {
   openings?: Openings
   surfaceData?: Record<string, { temperature: number; exposure: string }>
   onSurfaceSelect?: (id: string, name: string) => void
+  sunPosition?: { azimuth: number; altitude: number }
+  timeOfDay?: 'morning' | 'afternoon' | 'evening'
 }
 
 export function BuildingViewer({
@@ -271,6 +302,8 @@ export function BuildingViewer({
   openings,
   surfaceData,
   onSurfaceSelect,
+  sunPosition = { azimuth: 180, altitude: 65 },
+  timeOfDay = 'afternoon',
 }: BuildingViewerProps) {
   const [surfaces, setSurfaces] = useState<BuildingSurface[]>([])
 
@@ -327,6 +360,11 @@ export function BuildingViewer({
           </>
         )}
 
+        {/* Shadow visualisation for solar mode */}
+        {mode === 'solar' && (
+          <ShadowPlane sunPosition={sunPosition} timeOfDay={timeOfDay} />
+        )}
+
         {mode === 'ventilation' && (
           <>
             <AirflowParticle start={[-7, 2, 0]} end={[7, 3, 0]} speed={1} />
@@ -335,7 +373,7 @@ export function BuildingViewer({
           </>
         )}
 
-        {mode === 'solar' && <SunIndicator azimuth={180} altitude={65} />}
+        {mode === 'solar' && <SunIndicator azimuth={sunPosition.azimuth} altitude={sunPosition.altitude} />}
       </Canvas>
 
       <div className="absolute top-4 left-4 z-10">

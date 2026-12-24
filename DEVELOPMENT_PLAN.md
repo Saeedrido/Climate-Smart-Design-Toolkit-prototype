@@ -2,7 +2,7 @@
 # Climate-Smart Design Toolkit
 
 **Version:** 1.0  
-**Status:** Phase 3 — Building model management (COMPLETE)  
+**Status:** Phase 4 — Climate analysis workspace (COMPLETE)  
 **Stack:** React 18 + TypeScript + Vite + Tailwind CSS + Three.js / React Three Fiber + React Router + React Hook Form + Zod + jspdf + Lucide React + localStorage persistence
 
 ---
@@ -105,26 +105,26 @@ Each phase must be: implemented → tested → linted → built → committed �
 
 ---
 
-### PHASE 4: Climate analysis workspace
+### PHASE 4: Climate analysis workspace (COMPLETE)
 
 **Tasks:**
-- [ ] Climate analysis page shell with large 3D viewer
-- [ ] Analysis mode selectors (Overall, Heat, Solar, Ventilation, Cooling)
-- [ ] Heat map visualisation (blue-to-red scale, non-uniform surfaces, legend, min/max/avg)
-- [ ] Surface inspection side panel
-- [ ] Solar radiation visualisation (intensity legend, time-of-day controls, sun position, shadows)
-- [ ] Natural ventilation visualisation (animated particles/arrows, inlet/outlet markers, cross-ventilation)
-- [ ] Cooling energy charts (monthly energy, tariff in NGN/kWh, current vs improved)
-- [ ] Run Analysis workflow (validation, confirmation, progress, stages, completion, results)
-- [ ] Deterministic mock analysis service (isolated from UI)
+- [x] Climate analysis page shell with large 3D viewer
+- [x] Analysis mode selectors (Overall, Heat, Solar, Ventilation, Cooling)
+- [x] Heat map visualisation (blue-to-red scale, non-uniform surfaces, legend, min/max/avg)
+- [x] Surface inspection side panel
+- [x] Solar radiation visualisation (intensity legend, time-of-day controls, sun position, shadows)
+- [x] Natural ventilation visualisation (animated particles/arrows, inlet/outlet markers, cross-ventilation)
+- [x] Cooling energy charts (monthly energy, tariff in NGN/kWh, current vs improved)
+- [x] Run Analysis workflow (validation, confirmation, progress, stages, completion, results)
+- [x] Deterministic mock analysis service (isolated from UI)
 
 **Acceptance Criteria:**
-- Heat map shows blue/cyan/green/yellow/orange/red surfaces
-- Solar visualisation updates when time of day changes
-- Ventilation shows animated airflow
-- Cooling energy charts render
-- Analysis progress simulates all 7 stages
-- Results deterministic for same config
+- [x] Heat map shows blue/cyan/green/yellow/orange/red surfaces
+- [x] Solar visualisation updates when time of day changes
+- [x] Ventilation shows animated airflow
+- [x] Cooling energy charts render
+- [x] Analysis progress simulates all 7 stages
+- [x] Results deterministic for same config
 
 **Commit:** `feat: implement climate analysis workspace`
 

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAnalysis } from '@/contexts/AnalysisContext'
+import { useSettings } from '@/contexts/SettingsContext'
 import type { AnalysisProgress } from '@/types'
 import { Card, Badge } from '@/components/common'
 import { CardHeader, CardTitle, CardDescription, CardContent } from '@/components/common/Card'
@@ -13,7 +14,17 @@ import {
   Play,
   Eye,
   User,
+  RefreshCw,
 } from 'lucide-react'
+import {
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+} from 'recharts'
 import { BuildingViewer } from '@/components/models/BuildingViewer'
 
 const MODES: { key: 'overall' | 'heat' | 'solar' | 'ventilation' | 'cooling'; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -24,7 +35,16 @@ const MODES: { key: 'overall' | 'heat' | 'solar' | 'ventilation' | 'cooling'; la
   { key: 'cooling', label: 'Cooling Energy', icon: Snowflake },
 ]
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
 const SIM_LABEL = 'Simulated — Demonstration Data'
+
+// Sun position for each time of day (azimuth, altitude)
+const SUN_POSITIONS: Record<string, { azimuth: number; altitude: number }> = {
+  morning: { azimuth: 90, altitude: 40 },
+  afternoon: { azimuth: 180, altitude: 65 },
+  evening: { azimuth: 270, altitude: 15 },
+}
 
 // Deterministic surface data for the demo building
 const SURFACE_DATA: Record<string, { temperature: number; exposure: string; factor: string; improvement: string }> = {
@@ -92,9 +112,12 @@ const SURFACE_DATA: Record<string, { temperature: number; exposure: string; fact
 
 export default function ClimateAnalysis() {
   const { analysisResult, isAnalysing, progress, runAnalysis, clearAnalysis } = useAnalysis()
+  const { settings } = useSettings()
   const [mode, setMode] = useState<'overall' | 'heat' | 'solar' | 'ventilation' | 'cooling'>('overall')
   const [timeOfDay, setTimeOfDay] = useState<'morning' | 'afternoon' | 'evening'>('afternoon')
   const [selectedSurfaceId, setSelectedSurfaceId] = useState<string | null>(null)
+
+  const sun = SUN_POSITIONS[timeOfDay]
 
   const handleRunAnalysis = () => {
     if (window.confirm('Run simulated climate analysis on this project?')) {
@@ -119,6 +142,18 @@ export default function ClimateAnalysis() {
 
   const selectedData = selectedSurfaceId ? SURFACE_DATA[selectedSurfaceId] : null
   const selectedName = selectedSurfaceId ? surfaceNameMap[selectedSurfaceId] : null
+
+  // Use analysis result when available, fall back to illustrative defaults
+  const heatResult = analysisResult?.heat
+  const solarResult = analysisResult?.solar
+  const ventilationResult = analysisResult?.ventilation
+  const coolingResult = analysisResult?.cooling
+
+  const tariff = settings.electricityTariff || 209.5
+
+  const monthlyData = coolingResult?.monthlyDemand
+    ? MONTHS.map((m, i) => ({ month: m, current: coolingResult.monthlyDemand[i], improved: coolingResult.monthlyDemand[i] * 0.72 }))
+    : MONTHS.map((m) => ({ month: m, current: 0, improved: 0 }))
 
   return (
     <div className="space-y-6">
@@ -150,7 +185,7 @@ export default function ClimateAnalysis() {
             <Button variant="primary" onClick={handleRunAnalysis} disabled={isAnalysing} iconLeft={<Play className="w-4 h-4" />}>
               {isAnalysing ? 'Analysing...' : 'Run Climate Analysis'}
             </Button>
-            <Button variant="outline" size="sm" onClick={clearAnalysis} disabled={!analysisResult}>
+            <Button variant="outline" size="sm" onClick={clearAnalysis} disabled={!analysisResult} iconLeft={<RefreshCw className="w-3 h-3" />}>
               Clear
             </Button>
           </div>
@@ -199,7 +234,11 @@ export default function ClimateAnalysis() {
           <Card padding="none">
             <BuildingViewer
               mode={mode}
-              surfaceData={SURFACE_DATA}
+              sunPosition={sun}
+              timeOfDay={timeOfDay}
+              surfaceData={heatResult
+                ? Object.fromEntries(heatResult.surfaces.map((s) => [s.id, { temperature: s.temperature, exposure: s.exposureLevel }]))
+                : SURFACE_DATA}
               onSurfaceSelect={(id) => {
                 setSelectedSurfaceId(id)
               }}
@@ -265,22 +304,22 @@ export default function ClimateAnalysis() {
             </Card>
           )}
 
-          {mode === 'heat' && (
+          {mode === 'heat' && heatResult && (
             <Card>
               <div className="p-4">
                 <h3 className="text-sm font-semibold text-navy-900 mb-3">Heat Analysis</h3>
                 <div className="space-y-3">
                   <div className="flex justify-between text-xs">
                     <span className="text-neutral-500">Min Temperature</span>
-                    <span className="font-medium text-navy-900">21.5°C</span>
+                    <span className="font-medium text-navy-900">{heatResult.minTemperature.toFixed(1)}°C</span>
                   </div>
                   <div className="flex justify-between text-xs">
                     <span className="text-neutral-500">Max Temperature</span>
-                    <span className="font-medium text-red-600">43.5°C</span>
+                    <span className="font-medium text-red-600">{heatResult.maxTemperature.toFixed(1)}°C</span>
                   </div>
                   <div className="flex justify-between text-xs">
                     <span className="text-neutral-500">Average Surface Temp</span>
-                    <span className="font-medium text-navy-900">28.4°C</span>
+                    <span className="font-medium text-navy-900">{heatResult.averageTemperature.toFixed(1)}°C</span>
                   </div>
                 </div>
                 <div className="mt-3 h-6 flex items-center gap-1 overflow-hidden rounded bg-neutral-200">
@@ -321,11 +360,19 @@ export default function ClimateAnalysis() {
                   </div>
                   <div className="flex justify-between text-xs mt-3">
                     <span className="text-neutral-500">Daily Exposure</span>
-                    <span className="font-medium text-navy-900">5.8 kWh/m²</span>
+                    <span className="font-medium text-navy-900">
+                      {solarResult ? solarResult.dailyExposure.toFixed(1) : '5.8'} kWh/m²
+                    </span>
                   </div>
                   <div className="flex justify-between text-xs">
                     <span className="text-neutral-500">Sun Position</span>
                     <span className="font-medium text-navy-900">{timeOfDay.charAt(0).toUpperCase() + timeOfDay.slice(1)}</span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-neutral-500">Shadow Length</span>
+                    <span className="font-medium text-navy-900">
+                      {solarResult ? solarResult.shadowLength.toFixed(1) : '4.2'} m
+                    </span>
                   </div>
                 </div>
                 <p className="mt-3 text-[10px] text-neutral-500">
@@ -334,18 +381,18 @@ export default function ClimateAnalysis() {
               </div>
             </Card>
           )}
-          {mode === 'ventilation' && (
+          {mode === 'ventilation' && ventilationResult && (
             <Card>
               <div className="p-4">
                 <h3 className="text-sm font-semibold text-navy-900 mb-3">Natural Ventilation</h3>
                 <div className="space-y-3">
                   <div className="flex justify-between text-xs">
                     <span className="text-neutral-500">Avg Airflow Speed</span>
-                    <span className="font-medium text-navy-900">1.6 m/s</span>
+                    <span className="font-medium text-navy-900">{ventilationResult.averageAirflowSpeed.toFixed(1)} m/s</span>
                   </div>
                   <div className="flex justify-between text-xs">
                     <span className="text-neutral-500">Cross-Ventilation</span>
-                    <span className="font-medium text-green-600">Good</span>
+                    <span className="font-medium text-green-600">{ventilationResult.crossVentilationOpportunities.length > 0 ? 'Good' : 'Limited'}</span>
                   </div>
                   <Badge variant="info" className="text-xs">
                     Animated airflow paths active
@@ -357,27 +404,74 @@ export default function ClimateAnalysis() {
               </div>
             </Card>
           )}
-          {mode === 'cooling' && (
+          {mode === 'cooling' && coolingResult && (
             <Card>
               <div className="p-4">
                 <h3 className="text-sm font-semibold text-navy-900 mb-3">Cooling Energy</h3>
                 <div className="space-y-3">
                   <div className="flex justify-between text-xs">
                     <span className="text-neutral-500">Estimated Annual Demand</span>
-                    <span className="font-medium text-navy-900">12,400 kWh</span>
+                    <span className="font-medium text-navy-900">{coolingResult.annualDemand.toFixed(0)} kWh</span>
                   </div>
                   <div className="flex justify-between text-xs">
                     <span className="text-neutral-500">Estimated Cost</span>
-                    <span className="font-medium text-navy-900">₦2,597,800</span>
+                    <span className="font-medium text-navy-900">₦{coolingResult.estimatedCost.toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between text-xs">
                     <span className="text-neutral-500">Comfort Score</span>
-                    <span className="font-medium text-navy-900">68 / 100</span>
+                    <span className="font-medium text-navy-900">{coolingResult.comfortScore.toFixed(0)} / 100</span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-neutral-500">Electricity Tariff</span>
+                    <span className="font-medium text-navy-900">₦{tariff}/kWh</span>
+                  </div>
+                </div>
+
+                <div className="mt-4">
+                  <h4 className="text-xs font-semibold text-neutral-500 uppercase mb-2">Monthly Cooling Energy (kWh)</h4>
+                  <div className="h-48">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={monthlyData}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="month" />
+                        <YAxis />
+                        <Tooltip />
+                        <Bar dataKey="current" fill="#f03b20" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="improved" fill="#7fcdbb" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <p className="mt-2 text-[10px] text-neutral-500 text-center">
+                    Red = current design • Blue-green = improved design {SIM_LABEL}
+                  </p>
+                </div>
+
+                <div className="mt-3 bg-neutral-50 p-3 rounded border border-neutral-200">
+                  <p className="text-xs font-semibold text-neutral-500 uppercase mb-1">Improved Design Comparison</p>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-neutral-600">Annual Savings</span>
+                    <span className="font-medium text-green-600">
+                      -{((coolingResult.improvedDesign.annualDemand / coolingResult.annualDemand) * 100).toFixed(0)}%
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-sm mt-1">
+                    <span className="text-neutral-600">Est. Cost Savings</span>
+                    <span className="font-medium text-green-600">
+                      ₦{(coolingResult.estimatedCost - coolingResult.improvedDesign.estimatedCost).toLocaleString()}
+                    </span>
                   </div>
                 </div>
                 <p className="mt-3 text-[10px] text-neutral-500">
                   Configure electricity tariff in Settings. {SIM_LABEL}
                 </p>
+              </div>
+            </Card>
+          )}
+          {mode === 'cooling' && !coolingResult && (
+            <Card>
+              <div className="p-4">
+                <h3 className="text-sm font-semibold text-navy-900 mb-3">Cooling Energy</h3>
+                <p className="text-xs text-neutral-500">Run the climate analysis to view cooling energy estimates.</p>
               </div>
             </Card>
           )}
