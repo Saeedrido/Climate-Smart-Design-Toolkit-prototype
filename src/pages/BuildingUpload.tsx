@@ -118,16 +118,22 @@ export default function BuildingUpload() {
 
   const finishFileUpload = async () => {
     if (!selectedProject || !selectedFile) return
-    const model = await createModelFromFile(selectedFile, selectedProject)
-    addModel(model)
-    setProgress(100)
-    setStage('Model ready for climate analysis')
-    setStatus('processed')
-    setAttachedName(model.name)
-    setSelectedFile(null)
+    try {
+      const model = await createModelFromFile(selectedFile, selectedProject)
+      addModel(model)
+      setProgress(100)
+      setStage('Model ready for climate analysis')
+      setStatus('processed')
+      setAttachedName(model.name)
+      setSelectedFile(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to process uploaded model')
+      setStatus('idle')
+      setProgress(0)
+    }
   }
 
-  const startUpload = () => {
+  const startUpload = async () => {
     if (!selectedFile || !selectedProject) return
     clearIntervals()
     setUploadingState('uploading')
@@ -146,7 +152,11 @@ export default function BuildingUpload() {
         setProgress(Math.min(10 + i * 13, 99))
         if (i >= PROCESSING_STAGES.length) {
           clearIntervals()
-          finishFileUpload()
+          void finishFileUpload().catch((err) => {
+            setError(err instanceof Error ? err.message : 'Failed to process uploaded model')
+            setStatus('idle')
+            setProgress(0)
+          })
         }
         i++
       }, 320)
