@@ -2,9 +2,9 @@
 // Separated from analysis logic: receives an optional completed AnalysisResult
 // and renders normal architectural materials unless a completed analysis mode
 // (heat / solar / ventilation) is explicitly active.
-import { useMemo, useRef, useState, useEffect, Suspense } from 'react'
+import React, { useMemo, useRef, useState, useEffect, Suspense } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
-import { OrbitControls, ContactShadows, Environment, Lightformer } from '@react-three/drei'
+import { OrbitControls, ContactShadows, Environment, Lightformer, Gltf } from '@react-three/drei'
 import * as THREE from 'three'
 import type { AnalysisResult, BuildingInfo, Materials, Openings } from '@/types'
 import { BuildingFloor } from './BuildingFloor'
@@ -27,6 +27,7 @@ export interface BuildingViewerProps {
   materials?: Materials
   openings?: Openings
   modelKind?: ModelKind
+  modelUrl?: string | null
   analysisResult?: AnalysisResult | null
   timeOfDay?: TimeOfDay
   selectedSurfaceId?: string | null
@@ -309,6 +310,7 @@ export function BuildingViewer({
   materials,
   openings,
   modelKind: explicitKind,
+  modelUrl = null,
   analysisResult = null,
   timeOfDay = 'afternoon',
   selectedSurfaceId = null,
@@ -330,6 +332,9 @@ export function BuildingViewer({
   const [zoomSignal, setZoomSignal] = useState({ dir: 0, seq: 0 })
   const [resetSignal, setResetSignal] = useState(0)
   const [webglOk] = useState(() => hasWebGL())
+  const [modelLoadError, setModelLoadError] = useState(false)
+  const ext = modelUrl ? modelUrl.split('.').pop()?.toLowerCase() : ''
+  const isGltf = ext === 'gltf' || ext === 'glb'
 
   if (!webglOk) {
     return (
@@ -365,26 +370,38 @@ export function BuildingViewer({
           gl.toneMappingExposure = 1.08
         }}
       >
-        <Scene
-          modelKind={modelKind}
-          width={dims.width}
-          depth={dims.depth}
-          floors={floors}
-          floorHeight={floorHeight}
-          palette={palette}
-          mode={normalisedMode}
-          analysisResult={analysisResult}
-          timeOfDay={timeOfDay}
-          selectedSurfaceId={selectedSurfaceId}
-          highlightedSurfaceId={highlightedSurfaceId}
-          onSelectSurface={onSelectSurface}
-          showAirflow={showAirflow}
-          ventilationFloor={ventilationFloor}
-          externalShading={openings?.externalShading ?? true}
-          preset={preset}
-          zoomSignal={zoomSignal}
-          resetSignal={resetSignal}
-        />
+        {/* Real uploaded 3D model — shown in normal architectural view when a model URL exists */}
+        {modelUrl && !modelLoadError && normalisedMode === 'normal' && isGltf && (
+          <Suspense fallback={null}>
+            <ModelErrorBoundary onError={() => setModelLoadError(true)}>
+              <Gltf src={modelUrl} />
+            </ModelErrorBoundary>
+          </Suspense>
+        )}
+
+        {/* Procedural architectural building — default, analysis modes, or when no real model */}
+        {(!modelUrl || modelLoadError || normalisedMode !== 'normal') && (
+          <Scene
+            modelKind={modelKind}
+            width={dims.width}
+            depth={dims.depth}
+            floors={floors}
+            floorHeight={floorHeight}
+            palette={palette}
+            mode={normalisedMode}
+            analysisResult={analysisResult}
+            timeOfDay={timeOfDay}
+            selectedSurfaceId={selectedSurfaceId}
+            highlightedSurfaceId={highlightedSurfaceId}
+            onSelectSurface={onSelectSurface}
+            showAirflow={showAirflow}
+            ventilationFloor={ventilationFloor}
+            externalShading={openings?.externalShading ?? true}
+            preset={preset}
+            zoomSignal={zoomSignal}
+            resetSignal={resetSignal}
+          />
+        )}
       </Canvas>
 
       {/* Viewer control toolbar */}
@@ -439,6 +456,27 @@ export function BuildingViewer({
       )}
     </div>
   )
+}
+
+// Error boundary for real model loading — falls back silently so the
+// procedural building can render instead when an uploaded model fails.
+class ModelErrorBoundary extends React.Component<
+  { children: React.ReactNode; onError: () => void },
+  { error: boolean }
+> {
+  state = { error: false }
+
+  static getDerivedStateFromError() {
+    return { error: true }
+  }
+
+  componentDidCatch() {
+    this.props.onError()
+  }
+
+  render() {
+    return this.state.error ? null : this.props.children
+  }
 }
 
 export default BuildingViewer

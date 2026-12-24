@@ -15,6 +15,7 @@ import {
   sampleProjectUpdates,
   type SampleModel,
 } from '@/utils/model-import'
+import { deriveModelKind } from '@/utils/building-model'
 import type { BuildingInfo, Materials, Openings } from '@/types'
 
 const PROCESSING_STAGES = [
@@ -115,9 +116,9 @@ export default function BuildingUpload() {
     setError(null)
   }
 
-  const finishFileUpload = () => {
+  const finishFileUpload = async () => {
     if (!selectedProject || !selectedFile) return
-    const model = createModelFromFile(selectedFile, selectedProject)
+    const model = await createModelFromFile(selectedFile, selectedProject)
     addModel(model)
     setProgress(100)
     setStage('Model ready for climate analysis')
@@ -309,7 +310,9 @@ export default function BuildingUpload() {
           </div>
           <div className="h-[420px] bg-neutral-100 border-y border-neutral-200">
             <BuildingViewer
-              mode="overall"
+              mode="normal"
+              modelKind={deriveModelKind(selectedProject, currentModel)}
+              modelUrl={currentModel?.url ?? null}
               building={preview.building}
               materials={preview.materials}
               openings={preview.openings}

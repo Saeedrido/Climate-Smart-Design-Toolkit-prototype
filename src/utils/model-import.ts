@@ -107,10 +107,21 @@ export function getFileExtension(file: File) {
   return file.name.split('.').pop()?.toUpperCase() ?? ''
 }
 
-export function createModelFromFile(
+// Read an uploaded file as a base64 data URL so it persists in localStorage
+// across page refreshes during a logged-in session. (Cleared on logout.)
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'))
+    reader.readAsDataURL(file)
+  })
+}
+
+export async function createModelFromFile(
   file: File,
   project: Pick<Project, 'id' | 'buildingInfo' | 'openings'>,
-): UploadedModel {
+): Promise<UploadedModel> {
   const format = getFileExtension(file)
   const floors = Math.max(1, project.buildingInfo.floors || 2)
   const openings = Math.max(4, project.openings.numberOfOpenings || floors * 6)
@@ -121,6 +132,7 @@ export function createModelFromFile(
       : project.buildingInfo.floors && project.buildingInfo.floors >= 3
         ? 'apartment'
         : 'residential'
+  const base64 = await fileToDataUrl(file)
   return {
     id: generateModelId(),
     projectId: project.id,
@@ -128,7 +140,7 @@ export function createModelFromFile(
     name: file.name,
     format,
     size: file.size,
-    url: URL.createObjectURL(file),
+    url: base64, // data URL persists in localStorage until logout
     status: 'processed',
     dimensions: {
       width: project.buildingInfo.width || 10,

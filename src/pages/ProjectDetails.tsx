@@ -268,6 +268,7 @@ export default function ProjectDetails() {
           <BuildingViewer
             mode="normal"
             modelKind={deriveModelKind(project, attachedModel)}
+            modelUrl={attachedModel?.url ?? null}
             building={project.buildingInfo}
             materials={project.materials}
             openings={project.openings}

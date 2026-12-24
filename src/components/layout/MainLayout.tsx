@@ -15,10 +15,12 @@ import {
   Settings,
 } from '@/pages'
 import { useProject } from '@/contexts/ProjectContext'
-import { Building2, BarChart3, Leaf, Sun, Plus, FileText, History, Settings as SettingsIcon } from 'lucide-react'
+import { useAuth } from '@/contexts/AuthContext'
+import Login from '@/pages/Login'
+import { Building2, BarChart3, Leaf, Sun, Plus, FileText, History, Settings as SettingsIcon, LogOut, User2 } from 'lucide-react'
 
 const UploadIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
 )
 
 const pageIcons: Record<string, React.ElementType> = {
@@ -38,8 +40,20 @@ const pageIcons: Record<string, React.ElementType> = {
 export default function MainLayout() {
   const { sidebarCollapsed, toggleSidebar } = useUI()
   const { setActiveProject } = useProject()
+  const { user, isAuthenticated, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+
+  // If not authenticated and not already on login, redirect to login
+  if (!isAuthenticated && location.pathname !== '/login') {
+    navigate('/login', { replace: true })
+    return null
+  }
+
+  // Login page — full screen, no sidebar
+  if (!isAuthenticated) {
+    return <Login />
+  }
 
   const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path + '/')
 
@@ -118,6 +132,24 @@ export default function MainLayout() {
             <Plus className="w-4 h-4" />
             <span className={sidebarCollapsed ? 'hidden' : 'block'}>New Project</span>
           </button>
+          <div className="mt-4 p-3 rounded-lg bg-neutral-50 border border-neutral-200">
+            <div className="flex items-center gap-3 mb-2">
+              <div className="w-8 h-8 rounded bg-navy-900 flex items-center justify-center text-white">
+                <User2 className="w-5 h-5" />
+              </div>
+              <div className={sidebarCollapsed ? 'hidden' : 'block'}>
+                <p className="text-sm font-medium text-navy-900">{user?.name}</p>
+                <p className="text-xs text-neutral-500">{user?.email}</p>
+              </div>
+            </div>
+            <button
+              onClick={logout}
+              className="flex w-full items-center gap-3 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700 rounded-lg transition-colors"
+            >
+              <LogOut className="w-4 h-4" />
+              <span className={sidebarCollapsed ? 'hidden' : 'block'}>Sign out</span>
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -127,6 +159,7 @@ export default function MainLayout() {
         <main className="flex-1 overflow-y-auto p-6">
           <Routes>
             <Route path="/" element={<Dashboard />} />
+            <Route path="/login" element={<Login />} />
             <Route path="/projects" element={<Projects />} />
             <Route path="/projects/:id" element={<ProjectDetails />} />
             <Route path="/new-project" element={<NewProject />} />

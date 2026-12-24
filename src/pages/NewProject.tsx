@@ -108,7 +108,7 @@ export default function NewProject() {
     setStep(keys[Math.max(currentStepIndex - 1, 0)])
   }
 
-  const create = (goToUpload: boolean) => {
+  const create = async (goToUpload: boolean) => {
     if (!form.name.trim() || creating) return
     setCreating(true)
     const project: any = {
@@ -126,7 +126,8 @@ export default function NewProject() {
       updateProject(project.id, sampleProjectUpdates(selectedSample))
       addModel(createModelFromSample(selectedSample, project.id))
     } else if (selectedFile) {
-      addModel(createModelFromFile(selectedFile, project))
+      const model = await createModelFromFile(selectedFile, project)
+      addModel(model)
     }
 
     navigate(goToUpload ? `/building-upload?projectId=${project.id}` : `/projects/${project.id}`)
