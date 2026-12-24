@@ -467,6 +467,7 @@ export function BuildingViewer({
   const [resetSignal, setResetSignal] = useState(0)
   const [webglOk] = useState(() => hasWebGL())
   const [modelLoadError, setModelLoadError] = useState(false)
+  const [modelLoadErrorMessage, setModelLoadErrorMessage] = useState<string | null>(null)
   const [webglContextLost, setWebglContextLost] = useState(false)
   const [uploadedModelGroup, setUploadedModelGroup] = useState<THREE.Group | null>(null)
   const [uploadedModelReady, setUploadedModelReady] = useState(false)
@@ -570,6 +571,10 @@ export function BuildingViewer({
                   setUploadedModelReady(true)
                   setModelLoadError(false)
                 }}
+                onError={(msg) => {
+                  setModelLoadErrorMessage(msg)
+                  setModelLoadError(true)
+                }}
               />
             ) : (
               <FbxModelLoader
@@ -583,7 +588,8 @@ export function BuildingViewer({
                   setUploadedModelReady(true)
                   setModelLoadError(false)
                 }}
-                onError={() => {
+                onError={(msg) => {
+                  setModelLoadErrorMessage(msg)
                   setModelLoadError(true)
                 }}
               />
@@ -613,6 +619,27 @@ export function BuildingViewer({
           >
             Reload Page
           </Button>
+        </div>
+      )}
+
+      {/* Model load error overlay — shows actual error message */}
+      {modelLoadError && modelLoadErrorMessage && (
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/90 backdrop-blur-sm text-center p-6">
+          <div className="w-12 h-12 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-600 mb-4">
+            <RefreshCw className="w-6 h-6" />
+          </div>
+          <h3 className="text-sm font-semibold text-navy-900 mb-2">Model load failed</h3>
+          <p className="text-xs text-neutral-600 mb-4 max-w-md mx-auto leading-relaxed">
+            {modelLoadErrorMessage}
+          </p>
+          <div className="flex gap-2">
+            <Button variant="primary" onClick={() => window.location.reload()}>
+              Reload Page
+            </Button>
+            <Button variant="outline" onClick={() => setModelLoadError(false)}>
+              Dismiss
+            </Button>
+          </div>
         </div>
       )}
 

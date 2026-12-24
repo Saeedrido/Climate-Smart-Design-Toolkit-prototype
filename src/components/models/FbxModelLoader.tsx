@@ -23,7 +23,10 @@ export function FbxModelLoader({
   const groupRef = useRef<THREE.Group | null>(null)
 
   const loadModel = useCallback(async () => {
-    if (!modelUrl) return
+    if (!modelUrl) {
+      onError('No model URL provided')
+      return
+    }
     try {
       if (!loaderRef.current) {
         loaderRef.current = new FBXLoader()
@@ -35,32 +38,49 @@ export function FbxModelLoader({
 
       // Determine if the URL is a base64 data URL
       if (modelUrl.startsWith('data:')) {
-        // Parse base64 data URL: data:[<mediatype>][;base64],<data>
         const commaIndex = modelUrl.indexOf(',')
         if (commaIndex === -1) {
-          throw new Error('Invalid data URL format')
+          throw new Error('Invalid data URL format — missing comma separator')
         }
         const base64 = modelUrl.substring(commaIndex + 1)
-        const binaryString = atob(base64)
+        let binaryString: string
+        try {
+          binaryString = atob(base64)
+        } catch {
+          throw new Error('Invalid base64 encoding in model file')
+        }
         const bytes = new Uint8Array(binaryString.length)
         for (let i = 0; i < binaryString.length; i++) {
           bytes[i] = binaryString.charCodeAt(i)
         }
         arrayBuffer = bytes.buffer
       } else {
-        // Fetch as ArrayBuffer for regular URLs
         const response = await fetch(modelUrl)
         if (!response.ok) {
-          throw new Error(`Failed to fetch model: ${response.status} ${response.statusText}`)
+          throw new Error(`Failed to fetch model: HTTP ${response.status} ${response.statusText}`)
         }
         arrayBuffer = await response.arrayBuffer()
       }
 
+      if (!arrayBuffer || arrayBuffer.byteLength === 0) {
+        throw new Error('Model file is empty')
+      }
+
+      console.log('[FBXLoader] Parsing FBX file, size:', arrayBuffer.byteLength, 'bytes')
+
       // Parse with FBXLoader
       const group = loader.parse(arrayBuffer, '')
 
-      if (!group || !(group instanceof THREE.Group)) {
-        throw new Error('FBX file did not contain a valid scene')
+      if (!group) {
+        throw new Error('FBXLoader returned null — file may be corrupted or unsupported format')
+      }
+
+      if (!(group instanceof THREE.Group)) {
+        throw new Error('FBX file did not contain a valid THREE.Group scene')
+      }
+
+      if (group.children.length === 0) {
+        throw new Error('FBX model loaded but contains no meshes — file may be empty')
       }
 
       // --- Model preparation pipeline ---
@@ -71,9 +91,11 @@ export function FbxModelLoader({
       const size = box.getSize(new THREE.Vector3())
       const maxDim = Math.max(size.x, size.y, size.z)
 
-      if (maxDim === 0 || !isFinite(maxDim)) {
-        throw new Error('FBX model has invalid dimensions')
+      if (maxDim === 0 || !isFinite(maxDim) || !isFinite(center.x) || !isFinite(center.y) || !isFinite(center.z)) {
+        throw new Error('FBX model has invalid dimensions or position')
       }
+
+      console.log('[FBXLoader] Model bounds:', { center: center.toArray(), size: size.toArray(), maxDim })
 
       // Center the model at origin
       group.position.sub(center)
@@ -88,8 +110,10 @@ export function FbxModelLoader({
       const size2 = box2.getSize(new THREE.Vector3())
 
       // Ensure materials/textures are handled
+      let meshCount = 0
       group.traverse((child) => {
         if (child instanceof THREE.Mesh) {
+          meshCount++
           child.castShadow = true
           child.receiveShadow = true
           // Ensure material has proper side for architectural models
@@ -107,13 +131,16 @@ export function FbxModelLoader({
         }
       })
 
+      console.log('[FBXLoader] Model loaded successfully:', { meshCount, size: size2.toArray() })
+
       groupRef.current = group
       onLoad(group)
 
       // Return info for camera framing
       return { center: box2.getCenter(new THREE.Vector3()), size: size2 }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load FBX model'
+      const message = err instanceof Error ? err.message : 'Failed to load FBX model — unknown error'
+      console.error('[FBXLoader] Error:', message)
       onError(message)
     }
   }, [modelUrl, onLoad, onError, onProgress])
