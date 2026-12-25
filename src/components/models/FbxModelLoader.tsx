@@ -114,7 +114,18 @@ export function FbxModelLoader({
         }
       })
 
-      console.log('[FBXLoader] summary:', { bytes: arrayBuffer.byteLength, meshes: meshCount, visible: visibleMeshCount, vertices: totalVertices, children: group.children.length })
+      let textured = 0, colored = 0
+      group.traverse((child: THREE.Object3D) => {
+        if (child instanceof THREE.Mesh) {
+          const mats = Array.isArray(child.material) ? child.material : [child.material]
+          mats.forEach((m: any) => { if (m?.map) textured++; if (m?.color && (m.color.r!==1||m.color.g!==1||m.color.b!==1)) colored++ })
+          const geo = child.geometry as any
+          if (geo?.attributes?.color && !mats.some((m:any)=>m?.vertexColors)) {
+            mats.forEach((m:any)=>{ if(m){ m.vertexColors = true; m.needsUpdate = true } })
+          }
+        }
+      })
+      console.log('[FBXLoader] summary:', { bytes: arrayBuffer.byteLength, meshes: meshCount, visible: visibleMeshCount, vertices: totalVertices, children: group.children.length, texturedMats: textured, coloredMats: colored })
 
       // --- Model preparation pipeline ---
       // IMPORTANT: do NOT mutate individual mesh local positions to "center" the model.
