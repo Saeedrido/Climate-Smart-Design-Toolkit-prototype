@@ -6,7 +6,7 @@
 // when no model is attached or the model fails to load.
 import React, { useCallback, useMemo, useRef, useState, useEffect, Suspense } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
-import { OrbitControls, ContactShadows, Environment, Lightformer } from '@react-three/drei'
+import { OrbitControls, ContactShadows, Environment, Lightformer, Html } from '@react-three/drei'
 import * as THREE from 'three'
 import type { AnalysisResult, BuildingInfo, Materials, Openings } from '@/types'
 import { BuildingFloor } from './BuildingFloor'
@@ -137,8 +137,10 @@ interface SceneProps {
   zoomSignal: { dir: number; seq: number }
   resetSignal: number
   // Real uploaded model
+  hasUploadedModel: boolean
   uploadedModelGroup: THREE.Group | null
   uploadedModelReady: boolean
+  forceDiagnosticMaterial: boolean
 }
 
 // Renders an externally-loaded Three.js group into the R3F scene
@@ -194,8 +196,10 @@ function Scene({
   preset,
   zoomSignal,
   resetSignal,
+  hasUploadedModel,
   uploadedModelGroup,
   uploadedModelReady,
+  forceDiagnosticMaterial,
 }: SceneProps) {
   const controlsRef = useRef<React.ElementRef<typeof OrbitControls>>(null)
   const { camera } = useThree()
@@ -307,10 +311,39 @@ function Scene({
         : 'normal'
       : 'normal'
 
+
+  // Diagnostic material toggle (isolates geometry vs material issues)
+  useEffect(() => {
+    if (!uploadedModelGroup) return
+    uploadedModelGroup.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return
+      child.visible = true
+      child.frustumCulled = false
+      if (forceDiagnosticMaterial) {
+        child.userData.__origMat = child.userData.__origMat || child.material
+        child.material = new THREE.MeshStandardMaterial({
+          color: '#7fb3d5',
+          emissive: '#1f4f6f',
+          emissiveIntensity: 0.15,
+          roughness: 0.75,
+          metalness: 0.05,
+          side: THREE.DoubleSide,
+          transparent: false,
+          opacity: 1,
+          wireframe: false,
+        })
+      } else if (child.userData.__origMat) {
+        child.material = child.userData.__origMat
+        child.userData.__origMat = undefined
+      }
+    })
+  }, [uploadedModelGroup, forceDiagnosticMaterial])
+
   // Apply thermal colors to the uploaded model based on analysis result (best-effort for arbitrary FBX)
   useEffect(() => {
     if (!uploadedModelGroup) return
     captureOriginalColors(uploadedModelGroup)
+    if (forceDiagnosticMaterial) return
 
     if (analysisResult?.heat && (mode === 'heat' || mode === 'solar')) {
       const meshes: THREE.Mesh[] = []
@@ -360,7 +393,7 @@ function Scene({
     } else {
       resetGroupMaterials(uploadedModelGroup)
     }
-  }, [uploadedModelGroup, analysisResult, mode])
+  }, [uploadedModelGroup, analysisResult, mode, forceDiagnosticMaterial])
 
   return (
     <>
@@ -405,6 +438,9 @@ function Scene({
       {uploadedModelGroup && uploadedModelReady ? (
         // Real uploaded building — apply analysis colors, never replace with procedural
         <UploadedModelGroup group={uploadedModelGroup} />
+      ) : hasUploadedModel ? (
+        // Uploaded model is expected but not ready yet (loading/parsing). Don't show procedural mock.
+        <group />
       ) : (
         // Procedural architectural building (default / fallback)
         <>
@@ -552,10 +588,27 @@ export function BuildingViewer({
   const [uploadedModelReady, setUploadedModelReady] = useState(false)
   const [resolvedModelUrl, setResolvedModelUrl] = useState<string | null>(null)
   const [indexedDbFormat, setIndexedDbFormat] = useState<string | null>(null)
+  const [forceDiagnosticMaterial, setForceDiagnosticMaterial] = useState(false)
+  const [modelStats, setModelStats] = useState<{ meshes: number; bounds?: string } | null>(null)
 
   // Refs to avoid re-render loops when onLoad callbacks change
   const uploadedModelGroupRef = useRef(uploadedModelGroup)
   uploadedModelGroupRef.current = uploadedModelGroup
+
+  // Reset viewer state whenever model source changes
+  useEffect(() => {
+    setModelLoadError(false)
+    setModelLoadErrorMessage(null)
+    setUploadedModelReady(false)
+    setModelStats(null)
+    setForceDiagnosticMaterial(false)
+    // dispose previous group when switching models
+    const prev = uploadedModelGroupRef.current
+    if (prev) {
+      disposeGroup(prev)
+    }
+    setUploadedModelGroup(null)
+  }, [modelUrl])
 
   // Resolve idb: URLs from IndexedDB into blob URLs that 3D loaders can fetch
   useEffect(() => {
@@ -572,12 +625,17 @@ export function BuildingViewer({
         const arrayBuffer = result.data
         const blob = new Blob([arrayBuffer], { type: 'application/octet-stream' })
         const blobUrl = URL.createObjectURL(blob)
-        if (!cancelled) setResolvedModelUrl(blobUrl)
-        if (!cancelled && result.format) setIndexedDbFormat(result.format)
+        if (!cancelled) {
+          setResolvedModelUrl(blobUrl)
+          if (result.format) setIndexedDbFormat(result.format)
+          console.log('[BuildingViewer] Resolved idb model to blob URL:', { modelId, bytes: arrayBuffer.byteLength, format: result.format })
+        }
       } catch (err) {
         console.error('[BuildingViewer] Failed to read model from IndexedDB:', err)
-        if (!cancelled) setModelLoadError(true)
-        if (!cancelled) setModelLoadErrorMessage(`Failed to load model from storage: ${err instanceof Error ? err.message : String(err)}`)
+        if (!cancelled) {
+          setModelLoadError(true)
+          setModelLoadErrorMessage(`Failed to load model from storage: ${err instanceof Error ? err.message : String(err)}`)
+        }
       }
     })()
     return () => {
@@ -590,6 +648,12 @@ export function BuildingViewer({
   const urlExt = effectiveUrl ? effectiveUrl.split('.').pop()?.toLowerCase() : ''
   const isGltf = explicitFormat === 'gltf' || explicitFormat === 'glb' || urlExt === 'gltf' || urlExt === 'glb'
   const isFbx = explicitFormat === 'fbx' || urlExt === 'fbx'
+  // If we resolved an IndexedDB blob URL, format detection via extension is impossible.
+  // Use stored format (prop/indexedDB). As a safe fallback, prefer FBX when unknown
+  // because this app's broken path is FBX uploads; GLTF still detected when known.
+  const resolvedFormatUnknown = !!resolvedModelUrl && !explicitFormat && !isGltf && !isFbx
+  const canLoadFbx = isFbx || resolvedFormatUnknown
+  const canLoadGltf = isGltf
 
   // Revoke blob URLs when they change or component unmounts
   const blobUrlRef = useRef<string | null>(null)
@@ -656,6 +720,26 @@ export function BuildingViewer({
     if (prevGroup) {
       disposeGroup(prevGroup)
     }
+    // Capture original materials for toggles/reset
+    group.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material]
+        mats.forEach((m: any) => {
+          if (!m) return
+          if (!m._originalColor && m.color) m._originalColor = m.color.clone()
+          if (m._originalEmissive === undefined) m._originalEmissive = m.emissiveIntensity ?? 0
+          if (m._originalTransparent === undefined) m._originalTransparent = m.transparent ?? false
+          if (m._originalOpacity === undefined) m._originalOpacity = m.opacity ?? 1
+        })
+      }
+    })
+    group.updateWorldMatrix(true, true)
+    const box = new THREE.Box3().setFromObject(group)
+    const size = box.getSize(new THREE.Vector3())
+    let meshCount = 0
+    group.traverse((c) => { if (c instanceof THREE.Mesh) meshCount++ })
+    setModelStats({ meshes: meshCount, bounds: `${size.x.toFixed(2)} x ${size.y.toFixed(2)} x ${size.z.toFixed(2)}` })
+    console.log('[BuildingViewer] onModelLoad:', { meshCount, boundsMin: box.min.toArray(), boundsMax: box.max.toArray(), size: size.toArray() })
     setUploadedModelGroup(group)
     setUploadedModelReady(true)
     setModelLoadError(false)
@@ -709,16 +793,25 @@ export function BuildingViewer({
           preset={preset}
           zoomSignal={zoomSignal}
           resetSignal={resetSignal}
+          hasUploadedModel={!!modelUrl}
           uploadedModelGroup={uploadedModelGroup}
           uploadedModelReady={uploadedModelReady}
+          forceDiagnosticMaterial={forceDiagnosticMaterial}
         />
 
         {/* Load real uploaded model — FBX via FbxModelLoader, GLTF via GltfModelLoader.
             Only render when resolvedModelUrl (blob URL from IndexedDB) is available,
             so we never pass an idb: URL to the loaders. */}
-        {resolvedModelUrl && !modelLoadError && (isGltf || isFbx) && (
+        {modelUrl && modelUrl.startsWith('idb:') && !resolvedModelUrl && !modelLoadError && (
+          <Html center>
+            <div style={{ background: 'rgba(255,255,255,0.92)', padding: '10px 14px', borderRadius: 10, fontSize: 12, color: '#1f2937', border: '1px solid #e5e7eb' }}>
+              Loading model from local storage...
+            </div>
+          </Html>
+        )}
+        {resolvedModelUrl && !modelLoadError && (canLoadGltf || canLoadFbx) && (
           <Suspense fallback={null}>
-            {isGltf ? (
+            {canLoadGltf ? (
               <GltfModelLoader
                 modelUrl={resolvedModelUrl}
                 onLoad={onModelLoad}
@@ -736,6 +829,20 @@ export function BuildingViewer({
       </Canvas>
 
       {/* WebGL context lost recovery overlay */}
+      {modelUrl && !uploadedModelReady && !modelLoadError && !webglContextLost && (
+        <div className="absolute top-3 left-3 z-20 bg-white/92 backdrop-blur border border-neutral-200 rounded-lg px-3 py-2 shadow-sm text-xs text-neutral-700">
+          <div className="font-medium text-navy-900">Loading uploaded model…</div>
+          <div className="text-[11px] text-neutral-500 mt-0.5">Parsing and framing the actual FBX/GLB model.</div>
+        </div>
+      )}
+      {modelStats && uploadedModelReady && (
+        <div className="absolute top-3 left-3 z-20 bg-white/88 backdrop-blur border border-neutral-200 rounded-lg px-3 py-2 shadow-sm text-[11px] text-neutral-600">
+          <div className="font-medium text-neutral-800">Model loaded</div>
+          <div>Meshes: {modelStats.meshes}</div>
+          {modelStats.bounds && <div>Bounds: {modelStats.bounds}</div>}
+        </div>
+      )}
+
       {webglContextLost && (
         <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/90 backdrop-blur-sm text-center p-6">
           <div className="w-12 h-12 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-600 mb-4">
@@ -825,8 +932,19 @@ export function BuildingViewer({
               Reset
             </button>
           </div>
-          <div className="pointer-events-auto hidden sm:block bg-white/88 backdrop-blur border border-neutral-200 rounded-lg px-2.5 py-1.5 text-[10px] text-neutral-600 shadow-sm">
-            Drag to rotate • Scroll to zoom • Right-drag to pan
+          <div className="pointer-events-auto flex items-center gap-2 bg-white/88 backdrop-blur border border-neutral-200 rounded-lg px-2.5 py-1.5 text-[10px] text-neutral-600 shadow-sm">
+            <span className="hidden sm:inline">Drag to rotate • Scroll to zoom • Right-drag to pan</span>
+            {uploadedModelGroup && (
+              <button
+                type="button"
+                onClick={() => setForceDiagnosticMaterial((v) => !v)}
+                className={`px-2 py-0.5 rounded border text-[10px] ${forceDiagnosticMaterial ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-white border-neutral-200 text-neutral-700 hover:bg-neutral-50'}`}
+                title="Show neutral material to isolate geometry vs material issues"
+              >
+                {forceDiagnosticMaterial ? 'Diagnostic material: ON' : 'Diagnostic material'}
+              </button>
+            )}
+            {modelStats && <span className="text-neutral-500">{modelStats.meshes} meshes</span>}
           </div>
         </div>
       )}
