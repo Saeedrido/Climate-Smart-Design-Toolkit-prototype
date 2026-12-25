@@ -402,9 +402,9 @@ function Scene({
         position={sunPos}
         intensity={sun.intensity * (effectiveMode === 'solar' ? 1.25 : 1)}
         color={timeOfDay === 'evening' ? '#ffb074' : timeOfDay === 'morning' ? '#fff0cb' : '#fffaf0'}
-        castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
+        castShadow={!hasUploadedModel}
+        shadow-mapSize-width={hasUploadedModel ? 512 : 2048}
+        shadow-mapSize-height={hasUploadedModel ? 512 : 2048}
         shadow-camera-left={-span * 2}
         shadow-camera-right={span * 2}
         shadow-camera-top={span * 2}
@@ -413,12 +413,14 @@ function Scene({
         shadow-camera-far={span * 8}
         shadow-bias={-0.0003}
       />
-      <Suspense fallback={null}>
-        <Environment resolution={64}>
-          <Lightformer form="rect" intensity={1.2} color="#ffffff" position={[0, 12, 0]} scale={[20, 20, 1]} />
-          <Lightformer form="ring" intensity={0.6} color="#dce8f6" position={[10, 6, -10]} scale={10} />
-        </Environment>
-      </Suspense>
+      {!hasUploadedModel && (
+        <Suspense fallback={null}>
+          <Environment resolution={64}>
+            <Lightformer form="rect" intensity={1.2} color="#ffffff" position={[0, 12, 0]} scale={[20, 20, 1]} />
+            <Lightformer form="ring" intensity={0.6} color="#dce8f6" position={[10, 6, -10]} scale={10} />
+          </Environment>
+        </Suspense>
+      )}
 
       {/* Site ground */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
@@ -525,15 +527,17 @@ function Scene({
         />
       )}
 
-      <ContactShadows
-        position={[0, 0.02, 0]}
-        opacity={0.42}
-        scale={span * 2.4}
-        blur={2.2}
-        far={span}
-        resolution={512}
-        color="#3d4c5c"
-      />
+      {!hasUploadedModel && (
+        <ContactShadows
+          position={[0, 0.02, 0]}
+          opacity={0.42}
+          scale={span * 2.4}
+          blur={2.2}
+          far={span}
+          resolution={512}
+          color="#3d4c5c"
+        />
+      )}
       <OrbitControls
         ref={controlsRef}
         makeDefault
@@ -682,6 +686,27 @@ export function BuildingViewer({
             WebGL is not available in this browser. Enable hardware acceleration to view the interactive building.
             Simulated analysis results remain available below.
           </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (webglContextLost) {
+    return (
+      <div className={`relative w-full h-full bg-[#eaf0f5] ${className}`}>
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/92 backdrop-blur-sm text-center p-6">
+          <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 mb-4">
+            <RefreshCw className="w-6 h-6" />
+          </div>
+          <h3 className="text-sm font-semibold text-navy-900 mb-2">3D viewer paused (WebGL context lost)</h3>
+          <p className="text-xs text-neutral-600 mb-4 max-w-sm mx-auto">
+            Your model loaded, but the browser/GPU ran out of WebGL resources (common with very large FBX files).
+            The project and analysis data are still safe. Reload the viewer to try again.
+          </p>
+          <div className="flex gap-2 justify-center">
+            <Button variant="primary" onClick={() => window.location.reload()}>Reload viewer</Button>
+            <Button variant="outline" onClick={() => setWebglContextLost(false)}>Dismiss</Button>
+          </div>
         </div>
       </div>
     )
