@@ -213,9 +213,10 @@ export interface UploadedModel {
   projectId: string
   modelKind?: import('@/utils/building-model').ModelKind
   name: string
-  format: string
+  format: string                  // source format (FBX/GLB/etc)
+  processedFormat?: string        // render format after conversion (e.g. "GLB")
   size: number
-  url: string
+  url: string                     // processed/renderable URL (preferred) or original
   status: 'uploading' | 'processing' | 'processed' | 'error'
   dimensions?: { width: number; depth: number; height: number }
   floorCount?: number
@@ -224,11 +225,17 @@ export interface UploadedModel {
   processedAt?: string
   // Backend metadata (when using real API)
   processingStatus?: string
+  processingStage?: string        // Uploading | Validating | Converting to GLB | Optimising model | Preparing 3D preview | Ready | Failed
+  processingProgress?: number     // 0-100
   processingError?: string
   originalFileUrl?: string
   processedModelUrl?: string
   canRenderInBrowser?: boolean
   renderMessage?: string
+  meshCount?: number
+  triangleCount?: number
+  materialCount?: number
+  textureCount?: number
 }
 
 export interface Report {

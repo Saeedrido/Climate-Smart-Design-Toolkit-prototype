@@ -651,10 +651,15 @@ export function BuildingViewer({
   }, [modelUrl])
 
   const effectiveUrl = resolvedModelUrl || modelUrl
+  // URL to hand to the 3D loader: resolved IndexedDB blob, or a regular backend URL directly.
+  // idb: URLs are never passed to loaders until resolved into a blob URL.
+  const loaderUrl = resolvedModelUrl || (modelUrl && !modelUrl.startsWith('idb:') ? modelUrl : null)
   const explicitFormat = modelFormat ? modelFormat.toLowerCase() : indexedDbFormat ? indexedDbFormat.toLowerCase() : ''
   const urlExt = effectiveUrl ? effectiveUrl.split('.').pop()?.toLowerCase() : ''
-  const isGltf = explicitFormat === 'gltf' || explicitFormat === 'glb' || urlExt === 'gltf' || urlExt === 'glb'
-  const isFbx = explicitFormat === 'fbx' || urlExt === 'fbx'
+  // The URL points at the actual file to load (processed GLB when conversion ran),
+  // so the file extension takes priority over the source format for loader selection.
+  const isGltf = urlExt === 'gltf' || urlExt === 'glb' || explicitFormat === 'gltf' || explicitFormat === 'glb'
+  const isFbx = !isGltf && (explicitFormat === 'fbx' || urlExt === 'fbx')
   const isObj = explicitFormat === 'obj' || urlExt === 'obj'
   // If we resolved an IndexedDB blob URL, format detection via extension is impossible.
   // Use stored format (prop/indexedDB). As a safe fallback, prefer FBX when unknown
@@ -810,9 +815,10 @@ export function BuildingViewer({
           forceDiagnosticMaterial={forceDiagnosticMaterial}
         />
 
-        {/* Load real uploaded model — FBX via FbxModelLoader, GLTF via GltfModelLoader.
-            Only render when resolvedModelUrl (blob URL from IndexedDB) is available,
-            so we never pass an idb: URL to the loaders. */}
+        // Determine the URL to hand to the 3D loader.
+        // - idb: URLs are resolved to blob URLs in resolvedModelUrl (never pass idb: to loaders).
+        // - Regular backend URLs (e.g. /api/models/.../processed) are loaded directly.
+        {/* Still resolving an IndexedDB blob URL */}
         {modelUrl && modelUrl.startsWith('idb:') && !resolvedModelUrl && !modelLoadError && (
           <Html center>
             <div style={{ background: 'rgba(255,255,255,0.92)', padding: '10px 14px', borderRadius: 10, fontSize: 12, color: '#1f2937', border: '1px solid #e5e7eb' }}>
@@ -820,17 +826,19 @@ export function BuildingViewer({
             </div>
           </Html>
         )}
-        {resolvedModelUrl && !modelLoadError && !uploadedModelReady && (canLoadGltf || canLoadFbx) && (
+
+        {/* Load real uploaded model — FBX via FbxModelLoader, GLTF via GltfModelLoader. */}
+        {loaderUrl && !modelLoadError && !uploadedModelReady && (canLoadGltf || canLoadFbx) && (
           <Suspense fallback={null}>
             {canLoadGltf ? (
               <GltfModelLoader
-                modelUrl={resolvedModelUrl}
+                modelUrl={loaderUrl}
                 onLoad={onModelLoad}
                 onError={onModelLoadError}
               />
             ) : (
               <FbxModelLoader
-                modelUrl={resolvedModelUrl}
+                modelUrl={loaderUrl}
                 onLoad={onModelLoad}
                 onError={onModelLoadError}
               />

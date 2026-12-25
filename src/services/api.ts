@@ -41,8 +41,14 @@ export interface ApiModel {
   isCurrent: boolean
   modelKind: string
   displayFormat: string
+  processedFormat?: string | null
   originalFileUrl: string
   processedModelUrl?: string | null
+  processingStage?: string | null
+  processingProgress?: number | null
+  triangleCount?: number | null
+  materialCount?: number | null
+  textureCount?: number | null
   canRenderInBrowser: boolean
   renderMessage?: string | null
 }
@@ -69,14 +75,18 @@ function absoluteUrl(url?: string | null) {
 }
 
 export function mapApiModel(m: ApiModel): UploadedModel {
-  const ext = (m.displayFormat || m.fileExtension || '').replace('.', '').toUpperCase()
+  const sourceExt = (m.displayFormat || m.fileExtension || '').replace('.', '').toUpperCase()
+  // After conversion the renderable file is GLB; prefer the processed format so the
+  // viewer loads the converted GLB rather than the source FBX/OBJ/etc.
+  const renderFormat = (m.processedFormat || sourceExt).replace('.', '').toUpperCase()
   const renderUrl = absoluteUrl(m.processedModelUrl || m.originalFileUrl) || ''
   return {
     id: m.id,
     projectId: m.projectId,
     modelKind: (m.modelKind as any) || 'residential',
     name: m.originalFileName,
-    format: ext,
+    format: renderFormat,
+    processedFormat: m.processedFormat ?? undefined,
     size: m.fileSizeBytes,
     url: renderUrl,
     status: m.processingStatus === 'Completed' ? 'processed'
@@ -92,13 +102,19 @@ export function mapApiModel(m: ApiModel): UploadedModel {
     detectedSurfaces: m.detectedSurfaces ?? undefined,
     detectedOpenings: m.detectedOpenings ?? undefined,
     processedAt: m.processedAt ?? undefined,
-    // extra fields preserved for UI via type augmentation below
+    // Backend processing metadata
     processingStatus: m.processingStatus,
+    processingStage: m.processingStage ?? undefined,
+    processingProgress: m.processingProgress ?? undefined,
     processingError: m.processingError ?? undefined,
     originalFileUrl: absoluteUrl(m.originalFileUrl),
     processedModelUrl: absoluteUrl(m.processedModelUrl),
     canRenderInBrowser: m.canRenderInBrowser,
     renderMessage: m.renderMessage ?? undefined,
+    meshCount: m.meshCount ?? undefined,
+    triangleCount: m.triangleCount ?? undefined,
+    materialCount: m.materialCount ?? undefined,
+    textureCount: m.textureCount ?? undefined,
   } as UploadedModel
 }
 

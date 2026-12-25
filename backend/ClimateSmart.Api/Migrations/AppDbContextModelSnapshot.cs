@@ -59,6 +59,9 @@ namespace ClimateSmart.Api.Migrations
                     b.Property<bool>("IsCurrent")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("MaterialCount")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("MeshCount")
                         .HasColumnType("INTEGER");
 
@@ -83,11 +86,23 @@ namespace ClimateSmart.Api.Migrations
                     b.Property<DateTime?>("ProcessedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ProcessedFormat")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ProcessedStorageKey")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ProcessingError")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ProcessingProgress")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ProcessingStage")
+                        .IsRequired()
+                        .HasMaxLength(60)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ProcessingStatus")
@@ -97,6 +112,12 @@ namespace ClimateSmart.Api.Migrations
 
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("TextureCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("TriangleCount")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("UploadStatus")
                         .IsRequired()

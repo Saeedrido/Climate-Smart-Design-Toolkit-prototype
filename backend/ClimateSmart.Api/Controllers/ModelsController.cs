@@ -23,7 +23,24 @@ public class ModelsController : ControllerBase
     {
         var m = await _models.GetAsync(id, ct);
         if (m == null) return NotFound();
-        return Ok(new { m.Id, m.UploadStatus, m.ProcessingStatus, m.ProcessingError, m.ProcessedAt, m.ProcessedModelUrl, m.CanRenderInBrowser, m.RenderMessage });
+        return Ok(new
+        {
+            m.Id,
+            m.UploadStatus,
+            m.ProcessingStatus,
+            m.ProcessingStage,
+            m.ProcessingProgress,
+            m.ProcessingError,
+            m.ProcessedAt,
+            m.ProcessedModelUrl,
+            m.ProcessedFormat,
+            m.CanRenderInBrowser,
+            m.RenderMessage,
+            m.MeshCount,
+            m.TriangleCount,
+            m.MaterialCount,
+            m.TextureCount
+        });
     }
 
     [HttpGet("{id:guid}/original")]

@@ -1,9 +1,14 @@
-// GltfModelLoader — loads GLB/GLTF files via R3F's useLoader.
-// Handles data URLs (from localStorage base64) correctly.
-import { useEffect, useRef } from 'react'
-import { useLoader } from '@react-three/fiber'
-import { GLTFLoader } from 'three-stdlib'
+// GltfModelLoader — loads GLB/GLTF files via Three.js GLTFLoader.
+// Configured with a DRACOLoader so Draco-compressed GLBs (produced by the
+// Blender conversion pipeline) decode in the browser.
+import { useEffect, useRef, useState } from 'react'
+import { GLTFLoader, DRACOLoader } from 'three-stdlib'
 import * as THREE from 'three'
+
+// Configure Draco decoding once globally so any Draco-compressed GLB loads.
+const dracoLoader = new DRACOLoader()
+dracoLoader.setDecoderPath('/draco/')
+dracoLoader.setDecoderConfig({ type: 'js' })
 
 interface GltfModelLoaderProps {
   modelUrl: string
@@ -17,8 +22,31 @@ export function GltfModelLoader({
   onError,
 }: GltfModelLoaderProps) {
   const groupRef = useRef<THREE.Group | null>(null)
+  const [gltfResult, setGltfResult] = useState<any>(null)
+  const loaderRef = useRef<GLTFLoader | null>(null)
 
-  const gltfResult = useLoader(GLTFLoader, modelUrl)
+  // Create the loader once with Draco support.
+  useEffect(() => {
+    if (!loaderRef.current) {
+      const loader = new GLTFLoader()
+      loader.setDRACOLoader(dracoLoader)
+      loaderRef.current = loader
+    }
+  }, [])
+
+  // Load the model when the URL changes.
+  useEffect(() => {
+    if (!modelUrl || !loaderRef.current) return
+    const loader = loaderRef.current!
+    let cancelled = false
+    loader.load(
+      modelUrl,
+      (gltf) => { if (!cancelled) setGltfResult(gltf) },
+      undefined,
+      (err) => { if (!cancelled) onError(err.message || 'Failed to load GLTF model') }
+    )
+    return () => { cancelled = true }
+  }, [modelUrl, onError])
 
   useEffect(() => {
     if (!gltfResult) {

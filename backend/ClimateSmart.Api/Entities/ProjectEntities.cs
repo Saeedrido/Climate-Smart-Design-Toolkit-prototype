@@ -84,6 +84,8 @@ public class BuildingModel
 
     public string UploadStatus { get; set; } = "Uploaded"; // Uploaded, Validating, Failed
     public string ProcessingStatus { get; set; } = "Queued"; // Uploaded, Validating, Queued, Processing, Completed, Failed
+    public string ProcessingStage { get; set; } = "Uploading"; // Uploading, Validating, Converting to GLB, Optimising model, Preparing 3D preview, Ready, Failed
+    public int ProcessingProgress { get; set; }
     public string? ProcessingError { get; set; }
 
     public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
@@ -93,12 +95,16 @@ public class BuildingModel
     public double? DepthMeters { get; set; }
     public double? HeightMeters { get; set; }
     public int? MeshCount { get; set; }
+    public int? TriangleCount { get; set; }
+    public int? MaterialCount { get; set; }
+    public int? TextureCount { get; set; }
     public int? FloorCount { get; set; }
     public int? DetectedSurfaces { get; set; }
     public int? DetectedOpenings { get; set; }
 
     public bool IsCurrent { get; set; } = true;
     public string ModelKind { get; set; } = "residential";
-    public string DisplayFormat { get; set; } = string.Empty; // FBX/GLB/etc
+    public string DisplayFormat { get; set; } = string.Empty; // FBX/GLB/etc (source format)
+    public string? ProcessedFormat { get; set; } // GLB when converted, null until conversion completes
     public string? Notes { get; set; }
 }

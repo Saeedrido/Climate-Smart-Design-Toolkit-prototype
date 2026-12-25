@@ -41,7 +41,7 @@ builder.Services.AddSingleton<IFileStorage>(sp =>
 });
 
 builder.Services.AddSingleton<IModelProcessingQueue, InMemoryModelProcessingQueue>();
-builder.Services.AddSingleton<IModelProcessor, DefaultModelProcessor>();
+builder.Services.AddSingleton<IModelProcessor, BlenderModelProcessor>();
 builder.Services.AddHostedService<ModelProcessingWorker>();
 builder.Services.AddScoped<ProjectService>();
 builder.Services.AddScoped<ModelService>();

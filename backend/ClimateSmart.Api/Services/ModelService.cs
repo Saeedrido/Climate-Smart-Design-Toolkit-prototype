@@ -68,14 +68,18 @@ public class ModelService
             FileSizeBytes = file.Length,
             OriginalStorageKey = storageKey,
             UploadStatus = "Uploaded",
+            // GLB/GLTF are directly browser-renderable; everything else needs Blender conversion.
             ProcessingStatus = NeedsProcessing(ext) ? "Queued" : "Completed",
+            ProcessingStage = NeedsProcessing(ext) ? "Converting to GLB" : "Ready",
+            ProcessingProgress = NeedsProcessing(ext) ? 10 : 100,
             UploadedAt = DateTime.UtcNow,
             ProcessedAt = NeedsProcessing(ext) ? null : DateTime.UtcNow,
             ProcessedStorageKey = NeedsProcessing(ext) ? null : storageKey,
             IsCurrent = true,
             DisplayFormat = ext.TrimStart('.').ToUpperInvariant(),
+            ProcessedFormat = NeedsProcessing(ext) ? null : ext.TrimStart('.').ToUpperInvariant(),
             ModelKind = InferKind(project.BuildingInfo.BuildingType, project.BuildingInfo.Floors),
-            Notes = NeedsProcessing(ext) ? "Queued for processing." : "Directly browser-renderable."
+            Notes = NeedsProcessing(ext) ? "Queued for GLB conversion via Blender." : "Directly browser-renderable."
         };
 
         _db.BuildingModels.Add(model);
@@ -151,7 +155,9 @@ public class ModelService
         return true;
     }
 
-    private static bool NeedsProcessing(string ext) => ext is ".ifc" or ".skp" or ".rvt"; // OBJ/FBX/GLB/GLTF served as-is for now
+    // Only GLB/GLTF are directly browser-renderable without conversion.
+    // FBX/OBJ/IFC/SKP/RVT are stored, then converted to GLB via Blender.
+    private static bool NeedsProcessing(string ext) => ext is ".fbx" or ".obj" or ".ifc" or ".skp" or ".rvt";
     private static string InferKind(string buildingType, int floors)
     {
         var t = (buildingType ?? "").ToLowerInvariant();

@@ -122,16 +122,16 @@ export default function BuildingUpload() {
     setProgress(15)
     try {
       const uploaded = await uploadModelFile(selectedProject.id, selectedFile)
-      setProgress(60)
+      setProgress(uploaded.processingProgress ?? 10)
       setStatus('processing')
-      setStage('Model uploaded. Checking processing status...')
-      // Poll real backend status
-      for (let i = 0; i < 40; i++) {
-        const s = await api.getModelStatus(uploaded.id)
-        const pct = Math.min(95, 60 + i * 2)
+      setStage(uploaded.processingStage || 'Validating...')
+      // Poll real backend status (full model DTO includes stage + progress)
+      for (let i = 0; i < 60; i++) {
+        const m = await api.getModel(uploaded.id)
+        const pct = m.processingProgress ?? 0
         setProgress(pct)
-        setStage(s.processingStatus === 'Queued' ? 'Queued for processing...' : s.processingStatus === 'Processing' ? 'Processing model...' : s.processingStatus === 'Completed' ? 'Model ready for climate analysis' : s.processingStatus === 'Failed' ? (s.processingError || 'Processing failed') : `Status: ${s.processingStatus}`)
-        if (s.processingStatus === 'Completed') {
+        setStage(m.processingStage || (m.processingStatus === 'Processing' ? 'Processing model...' : 'Validating...'))
+        if (m.processingStatus === 'Completed') {
           setProgress(100)
           setStatus('processed')
           setAttachedName(selectedFile.name)
@@ -139,8 +139,8 @@ export default function BuildingUpload() {
           await refreshProjects()
           return
         }
-        if (s.processingStatus === 'Failed') {
-          setError(s.processingError || 'Model processing failed.')
+        if (m.processingStatus === 'Failed') {
+          setError(m.processingError || 'Model processing failed.')
           setStatus('idle')
           return
         }

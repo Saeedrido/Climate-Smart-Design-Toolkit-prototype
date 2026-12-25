@@ -93,22 +93,22 @@ public class ProjectService
 
     public static ModelMetadataDto ModelToDto(BuildingModel m, Func<Guid, string>? originalUrl = null, Func<Guid, string?>? processedUrl = null)
     {
-        var ext = m.FileExtension.ToLowerInvariant();
-        var canRender = ext is ".fbx" or ".glb" or ".gltf";
-        var msg = canRender
-            ? "Browser-renderable format."
-            : ext == ".obj"
-                ? "OBJ stored; frontend OBJ rendering support may be required."
-                : ext is ".ifc" or ".skp" or ".rvt"
-                    ? "Stored. Conversion to GLB required before browser rendering."
-                    : "Unknown format.";
+        var hasProcessed = !string.IsNullOrWhiteSpace(m.ProcessedStorageKey) && m.ProcessingStatus == "Completed";
+        var processedFormat = hasProcessed ? Path.GetExtension(m.ProcessedStorageKey!).TrimStart('.').ToUpperInvariant() : null;
+        var canRender = hasProcessed && processedFormat == "GLB";
+        var msg = m.ProcessingStatus == "Failed"
+            ? m.ProcessingError ?? "Processing failed."
+            : canRender
+                ? "Processed GLB ready for browser rendering."
+                : "Waiting for GLB conversion to complete.";
         return new ModelMetadataDto(
             m.Id, m.ProjectId, m.OriginalFileName, m.FileExtension, m.ContentType, m.FileSizeBytes,
-            m.UploadStatus, m.ProcessingStatus, m.ProcessingError, m.UploadedAt, m.ProcessedAt,
-            m.WidthMeters, m.DepthMeters, m.HeightMeters, m.MeshCount, m.FloorCount, m.DetectedSurfaces, m.DetectedOpenings,
-            m.IsCurrent, m.ModelKind, m.DisplayFormat,
+            m.UploadStatus, m.ProcessingStatus, m.ProcessingStage, m.ProcessingProgress, m.ProcessingError, m.UploadedAt, m.ProcessedAt,
+            m.WidthMeters, m.DepthMeters, m.HeightMeters, m.MeshCount, m.TriangleCount, m.MaterialCount, m.TextureCount,
+            m.FloorCount, m.DetectedSurfaces, m.DetectedOpenings,
+            m.IsCurrent, m.ModelKind, m.DisplayFormat, processedFormat,
             originalUrl?.Invoke(m.Id) ?? $"/api/models/{m.Id}/original",
-            processedUrl?.Invoke(m.Id) ?? (m.ProcessedStorageKey != null ? $"/api/models/{m.Id}/processed" : null),
+            processedUrl?.Invoke(m.Id) ?? (hasProcessed ? $"/api/models/{m.Id}/processed" : null),
             canRender,
             msg
         );
