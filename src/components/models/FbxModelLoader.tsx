@@ -142,8 +142,10 @@ export function FbxModelLoader({
 
       if (debugModel) console.log('[FBXLoader] original bounds:', { min:min.toArray().map((v)=>+v.toFixed(2)), max:max.toArray().map((v)=>+v.toFixed(2)), size:size.toArray().map((v)=>+v.toFixed(2)) })
 
-      // Center whole model at origin (preserves internal hierarchy/transforms).
-      pivot.position.sub(center)
+      // Center X/Z and place model base on ground (Y=0). Preserves internal hierarchy/transforms.
+      pivot.position.x -= center.x
+      pivot.position.y -= box.min.y
+      pivot.position.z -= center.z
       pivot.updateWorldMatrix(true, true)
 
       // Scale to fit within a reasonable viewing volume (target ~10 units max dimension)
@@ -152,10 +154,12 @@ export function FbxModelLoader({
       pivot.scale.setScalar(scale)
       pivot.updateWorldMatrix(true, true)
 
-      // Re-center exactly after scale
+      // Re-align after scale: center X/Z, sit on ground
       const box2 = new THREE.Box3().setFromObject(pivot)
       const center2 = box2.getCenter(new THREE.Vector3())
-      pivot.position.sub(center2)
+      pivot.position.x -= center2.x
+      pivot.position.y -= box2.min.y
+      pivot.position.z -= center2.z
       pivot.updateWorldMatrix(true, true)
 
       const box3 = new THREE.Box3().setFromObject(pivot)

@@ -423,14 +423,18 @@ function Scene({
       )}
 
       {/* Site ground */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
-        <planeGeometry args={[span * 6, span * 6]} />
-        <meshStandardMaterial color={palette.ground} roughness={0.95} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} receiveShadow>
-        <planeGeometry args={[width + 6.5, depth + 7]} />
-        <meshStandardMaterial color="#d1d9df" roughness={0.92} />
-      </mesh>
+      {!hasUploadedModel && (
+        <>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
+            <planeGeometry args={[span * 6, span * 6]} />
+            <meshStandardMaterial color={palette.ground} roughness={0.95} />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} receiveShadow>
+            <planeGeometry args={[width + 6.5, depth + 7]} />
+            <meshStandardMaterial color="#d1d9df" roughness={0.92} />
+          </mesh>
+        </>
+      )}
 
       {/* RENDER EITHER UPLOADED MODEL OR PROCEDURAL BUILDING */}
       {uploadedModelGroup && uploadedModelReady ? (
