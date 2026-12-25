@@ -5,9 +5,8 @@
 // procedural placeholder. Falls back to the procedural architectural building only
 // when no model is attached or the model fails to load.
 import React, { useCallback, useMemo, useRef, useState, useEffect, Suspense } from 'react'
-import { Canvas, useThree, useLoader } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls, ContactShadows, Environment, Lightformer } from '@react-three/drei'
-import { GLTFLoader } from 'three-stdlib'
 import * as THREE from 'three'
 import type { AnalysisResult, BuildingInfo, Materials, Openings } from '@/types'
 import { BuildingFloor } from './BuildingFloor'
@@ -83,23 +82,6 @@ function disposeGroup(group: THREE.Group) {
   })
 }
 
-// Apply a color to every mesh material in a group (for thermal/solar visualization)
-function applyColorToGroup(group: THREE.Group, color: THREE.Color, emissiveIntensity: number) {
-  group.traverse((child) => {
-    if (child instanceof THREE.Mesh) {
-      const mats = Array.isArray(child.material) ? child.material : [child.material]
-      mats.forEach((m) => {
-        m.color.copy(color)
-        if ((m as any).emissive) {
-          ;(m as any).emissive.copy(color)
-          ;(m as any).emissiveIntensity = emissiveIntensity
-        }
-        m.needsUpdate = true
-      })
-    }
-  })
-}
-
 // Reset all materials in a group to their original colors (stored in userData)
 function resetGroupMaterials(group: THREE.Group) {
   group.traverse((child) => {
@@ -162,13 +144,33 @@ interface SceneProps {
 // Renders an externally-loaded Three.js group into the R3F scene
 function UploadedModelGroup({ group }: { group: THREE.Group }) {
   const { scene } = useThree()
+  const debug = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debugModel') === '1'
 
   useEffect(() => {
     scene.add(group)
+    let boxHelper: THREE.Box3Helper | null = null
+    let axes: THREE.AxesHelper | null = null
+    if (debug) {
+      const box = new THREE.Box3().setFromObject(group)
+      boxHelper = new THREE.Box3Helper(box, new THREE.Color('#ff3333'))
+      axes = new THREE.AxesHelper(Math.max(1, box.getSize(new THREE.Vector3()).length() / 4))
+      const center = box.getCenter(new THREE.Vector3())
+      axes.position.copy(center)
+      scene.add(boxHelper)
+      scene.add(axes)
+      console.log('[BuildingViewer] Debug helpers added (box+axes). Remove ?debugModel=1 after diagnosis.')
+    }
+    console.log('[BuildingViewer] Uploaded model added to scene:', {
+      sceneChildren: scene.children.length,
+      groupChildren: group.children.length,
+      groupVisible: group.visible,
+    })
     return () => {
+      if (boxHelper) { scene.remove(boxHelper); boxHelper.geometry.dispose(); (boxHelper.material as THREE.Material).dispose() }
+      if (axes) { scene.remove(axes); axes.geometry.dispose(); (axes.material as THREE.Material).dispose() }
       scene.remove(group)
     }
-  }, [scene, group])
+  }, [scene, group, debug])
 
   return null
 }
@@ -224,12 +226,13 @@ function Scene({
   }
 
   useEffect(() => {
+    if (uploadedModelGroup && uploadedModelReady) return // uploaded model uses framed camera
     if (preset === 'iso' && resetSignal === 0) return
     camera.position.set(...presetPosition(preset))
     camera.lookAt(0, totalHeight * 0.42, 0)
     controlsRef.current?.target.set(0, totalHeight * 0.42, 0)
     controlsRef.current?.update()
-  }, [preset, resetSignal, span])
+  }, [preset, resetSignal, span, uploadedModelGroup, uploadedModelReady])
 
   useEffect(() => {
     if (zoomSignal.seq === 0) return
@@ -246,22 +249,56 @@ function Scene({
 
   // Frame the camera on the uploaded model if present
   useEffect(() => {
-    if (uploadedModelGroup && uploadedModelReady && controlsRef.current) {
-      const box = new THREE.Box3().setFromObject(uploadedModelGroup)
-      const center = box.getCenter(new THREE.Vector3())
-      const size = box.getSize(new THREE.Vector3())
-      const maxDim = Math.max(size.x, size.y, size.z)
-      const distance = maxDim * 2.5
-
-      camera.position.set(center.x + distance, center.y + distance * 0.6, center.z + distance)
-      camera.lookAt(center)
-      controlsRef.current.target.copy(center)
-      controlsRef.current.update()
-      camera.near = maxDim * 0.01
-      camera.far = maxDim * 10
-      camera.updateProjectionMatrix()
+    if (!uploadedModelGroup || !uploadedModelReady || !controlsRef.current) return
+    uploadedModelGroup.updateWorldMatrix(true, true)
+    const box = new THREE.Box3().setFromObject(uploadedModelGroup)
+    if (box.isEmpty()) {
+      console.warn('[BuildingViewer] Uploaded model bounding box is empty')
+      return
     }
-  }, [uploadedModelGroup, uploadedModelReady, camera])
+    const center = box.getCenter(new THREE.Vector3())
+    const size = box.getSize(new THREE.Vector3())
+    const sphere = box.getBoundingSphere(new THREE.Sphere())
+    const radius = Math.max(sphere.radius, 0.001)
+    const maxDim = Math.max(size.x, size.y, size.z, 0.001)
+    const fov = (camera as THREE.PerspectiveCamera).fov * (Math.PI / 180)
+    const fitDist = radius / Math.sin(fov / 2)
+    const distance = Math.max(maxDim * 1.8, fitDist * 1.15)
+
+    // Camera presets for uploaded model (relative to actual model center/size)
+    const dirs: Record<CameraPreset, THREE.Vector3> = {
+      iso: new THREE.Vector3(1, 0.65, 1).normalize(),
+      front: new THREE.Vector3(0, 0.45, 1).normalize(),
+      side: new THREE.Vector3(1, 0.45, 0).normalize(),
+      top: new THREE.Vector3(0.0001, 1, 0.0001).normalize(),
+    }
+    const dir = dirs[preset] || dirs.iso
+    const nextPos = center.clone().addScaledVector(dir, distance)
+    camera.position.copy(nextPos)
+    camera.near = Math.max(0.01, distance / 100)
+    camera.far = Math.max(100, distance * 100)
+    camera.updateProjectionMatrix()
+
+    controlsRef.current.target.copy(center)
+    controlsRef.current.minDistance = Math.max(0.1, radius * 0.2)
+    controlsRef.current.maxDistance = Math.max(distance * 6, radius * 20)
+    controlsRef.current.update()
+    camera.lookAt(center)
+
+    console.log('[BuildingViewer] Framed uploaded model:', {
+      preset,
+      min: box.min.toArray().map((v) => Number(v.toFixed(3))),
+      max: box.max.toArray().map((v) => Number(v.toFixed(3))),
+      center: center.toArray().map((v) => Number(v.toFixed(3))),
+      size: size.toArray().map((v) => Number(v.toFixed(3))),
+      radius: Number(radius.toFixed(3)),
+      distance: Number(distance.toFixed(3)),
+      cameraPosition: camera.position.toArray().map((v) => Number(v.toFixed(3))),
+      cameraTarget: controlsRef.current.target.toArray().map((v) => Number(v.toFixed(3))),
+      near: camera.near,
+      far: camera.far,
+    })
+  }, [uploadedModelGroup, uploadedModelReady, camera, preset, resetSignal])
 
   const effectiveMode: ViewerMode =
     mode === 'heat' || mode === 'solar' || mode === 'ventilation'
@@ -270,34 +307,60 @@ function Scene({
         : 'normal'
       : 'normal'
 
-  // Apply thermal colors to the uploaded model based on analysis result
+  // Apply thermal colors to the uploaded model based on analysis result (best-effort for arbitrary FBX)
   useEffect(() => {
-    if (uploadedModelGroup && analysisResult?.heat) {
-      captureOriginalColors(uploadedModelGroup)
-      const surfaces = analysisResult.heat.surfaces
+    if (!uploadedModelGroup) return
+    captureOriginalColors(uploadedModelGroup)
+
+    if (analysisResult?.heat && (mode === 'heat' || mode === 'solar')) {
       const meshes: THREE.Mesh[] = []
-      uploadedModelGroup.traverse((child) => {
-        if (child instanceof THREE.Mesh) meshes.push(child)
-      })
-
+      uploadedModelGroup.traverse((child) => { if (child instanceof THREE.Mesh) meshes.push(child) })
       if (meshes.length === 0) return
+      const surfaces = analysisResult.heat.surfaces
+      const box = new THREE.Box3().setFromObject(uploadedModelGroup)
+      const minY = box.min.y
+      const spanY = Math.max(0.001, box.max.y - minY)
 
-      // Sort meshes by approximate Y then X to map to surfaces deterministically
-      meshes.sort((a, b) => {
-        const ya = a.position.y
-        const yb = b.position.y
-        if (Math.abs(ya - yb) > 0.1) return yb - ya // higher floors first
-        return a.position.x - b.position.x
-      })
+      meshes.forEach((mesh) => {
+        // clone materials once so we don't mutate shared instances unexpectedly
+        if (Array.isArray(mesh.material)) {
+          mesh.material = mesh.material.map((m: any) => {
+            if (!m) return m
+            if (m._clonedForHeat) return m
+            const c = m.clone()
+            c._originalColor = (m._originalColor || m.color.clone()).clone()
+            c._originalEmissive = m._originalEmissive ?? (m.emissiveIntensity ?? 0)
+            c._clonedForHeat = true
+            return c
+          }) as any
+        } else if (mesh.material) {
+          const m: any = mesh.material
+          if (!m._clonedForHeat) {
+            const c = m.clone()
+            c._originalColor = (m._originalColor || m.color.clone()).clone()
+            c._originalEmissive = m._originalEmissive ?? (m.emissiveIntensity ?? 0)
+            c._clonedForHeat = true
+            mesh.material = c
+          }
+        }
 
-      surfaces.forEach((surface) => {
-        const color = temperatureToColor(surface.temperature)
-        applyColorToGroup(uploadedModelGroup, color, 0.18)
+        const mbox = new THREE.Box3().setFromObject(mesh)
+        const cy = (mbox.min.y + mbox.max.y) / 2
+        const t = Math.min(0.999, Math.max(0, (cy - minY) / spanY))
+        const idx = Math.min(surfaces.length - 1, Math.floor(t * surfaces.length))
+        const color = temperatureToColor(surfaces[idx].temperature)
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+        mats.forEach((m: any) => {
+          if (!m) return
+          m.color?.copy(color)
+          if (m.emissive) { m.emissive.copy(color); m.emissiveIntensity = 0.18 }
+          m.needsUpdate = true
+        })
       })
-    } else if (uploadedModelGroup) {
+    } else {
       resetGroupMaterials(uploadedModelGroup)
     }
-  }, [uploadedModelGroup, analysisResult])
+  }, [uploadedModelGroup, analysisResult, mode])
 
   return (
     <>
@@ -615,9 +678,16 @@ export function BuildingViewer({
         dpr={[1, 1.75]}
         camera={{ position: [18, 13, 19], fov: 40, near: 0.1, far: 200 }}
         gl={{ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
-        onCreated={({ gl }) => {
+        onCreated={({ gl, camera, scene, size }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping
           gl.toneMappingExposure = 1.08
+          console.log('[BuildingViewer] Canvas created:', {
+            size,
+            drawingBuffer: { width: gl.domElement.width, height: gl.domElement.height },
+            dpr: gl.getPixelRatio(),
+            cameraPosition: camera.position.toArray(),
+            sceneChildren: scene.children.length,
+          })
         }}
       >
         <Scene
@@ -646,7 +716,7 @@ export function BuildingViewer({
         {/* Load real uploaded model — FBX via FbxModelLoader, GLTF via GltfModelLoader.
             Only render when resolvedModelUrl (blob URL from IndexedDB) is available,
             so we never pass an idb: URL to the loaders. */}
-        {resolvedModelUrl && !modelLoadError && normalisedMode === 'normal' && (isGltf || isFbx) && (
+        {resolvedModelUrl && !modelLoadError && (isGltf || isFbx) && (
           <Suspense fallback={null}>
             {isGltf ? (
               <GltfModelLoader
