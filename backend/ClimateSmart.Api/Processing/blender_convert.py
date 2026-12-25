@@ -36,7 +36,7 @@ bpy.ops.export_scene.gltf(
     export_format='GLB',
     export_copyright='climate-smart-design-toolkit',
     export_materials='EXPORT',
-    export_image_format='NONE',
+    export_image_format='JPEG',
     export_image_webp_fallback=False,
     export_draco_mesh_compression_enable=True,
     export_draco_mesh_compression_level=7,
@@ -51,16 +51,123 @@ bpy.ops.export_scene.gltf(
 )
 
 # --- Stats ---
-mesh_count = sum(1 for o in bpy.context.scene.objects if o.type == 'MESH')
-tri_count = sum(len(obj.data.polygons) for obj in bpy.context.scene.objects if obj.type == 'MESH' and hasattr(obj.data, 'polygons'))
+import mathutils
+
+# Compute original bounding box from imported meshes (before any transform changes)
+orig_min = mathutils.Vector((1e18, 1e18, 1e18))
+orig_max = mathutils.Vector((-1e18, -1e18, -1e18))
+mesh_count = 0
+tri_count = 0
+for obj in bpy.context.scene.objects:
+    if obj.type == 'MESH':
+        mesh_count += 1
+        mw = obj.matrix_world
+        for v in obj.data.vertices:
+            w = mw @ v.co
+            orig_min.x = min(orig_min.x, w.x)
+            orig_min.y = min(orig_min.y, w.y)
+            orig_min.z = min(orig_min.z, w.z)
+            orig_max.x = max(orig_max.x, w.x)
+            orig_max.y = max(orig_max.y, w.y)
+            orig_max.z = max(orig_max.z, w.z)
+        try:
+            tri_count += len(obj.data.polygons)
+        except Exception:
+            pass
+
+orig_size = orig_max - orig_min
+orig_center = (orig_min + orig_max) / 2
+orig_max_dim = max(orig_size.x, orig_size.y, orig_size.z)
+
 mat_count = len(bpy.data.materials)
 tex_count = len(bpy.data.images)
 
+# Re-select all mesh objects for export (may have been deselected above)
+bpy.ops.object.select_all(action='DESELECT')
+for obj in bpy.context.scene.objects:
+    if obj.type == 'MESH':
+        obj.select_set(True)
+if bpy.context.selected_objects:
+    bpy.context.view_layer.objects.active = bpy.context.selected_objects[0]
+
+# --- Export GLB (optimised for browser rendering) ---
+bpy.ops.export_scene.gltf(
+    filepath=dst,
+    export_format='GLB',
+    export_copyright='climate-smart-design-toolkit',
+    export_materials='EXPORT',
+    export_image_format='JPEG',
+    export_image_webp_fallback=False,
+    export_draco_mesh_compression_enable=True,
+    export_draco_mesh_compression_level=7,
+    export_draco_position_quantization=14,
+    export_draco_normal_quantization=10,
+    export_draco_texcoord_quantization=12,
+    export_draco_color_quantization=10,
+    export_extras=True,
+    export_animations=False,
+    export_cameras=False,
+    export_lights=False,
+)
+
+# Re-import the exported GLB to verify its bounds
+bpy.ops.import_scene.gltf(filepath=dst)
+glb_min = mathutils.Vector((1e18, 1e18, 1e18))
+glb_max = mathutils.Vector((-1e18, -1e18, -1e18))
+glb_mesh_count = 0
+for obj in bpy.context.scene.objects:
+    if obj.type == 'MESH':
+        glb_mesh_count += 1
+        mw = obj.matrix_world
+        for v in obj.data.vertices:
+            w = mw @ v.co
+            glb_min.x = min(glb_min.x, w.x)
+            glb_min.y = min(glb_min.y, w.y)
+            glb_min.z = min(glb_min.z, w.z)
+            glb_max.x = max(glb_max.x, w.x)
+            glb_max.y = max(glb_max.y, w.y)
+            glb_max.z = max(glb_max.z, w.z)
+
+glb_size = glb_max - glb_min
+glb_center = (glb_min + glb_max) / 2
+glb_max_dim = max(glb_size.x, glb_size.y, glb_size.z)
+
 stats = {
     'mesh_count': mesh_count,
+    'glb_mesh_count': glb_mesh_count,
     'tri_count': tri_count,
     'mat_count': mat_count,
     'tex_count': tex_count,
+    'orig_bounds': {
+        'min': [round(orig_min.x, 4), round(orig_min.y, 4), round(orig_min.z, 4)],
+        'max': [round(orig_max.x, 4), round(orig_max.y, 4), round(orig_max.z, 4)],
+        'size': [round(orig_size.x, 4), round(orig_size.y, 4), round(orig_size.z, 4)],
+        'center': [round(orig_center.x, 4), round(orig_center.y, 4), round(orig_center.z, 4)],
+        'max_dim': round(orig_max_dim, 4),
+        'dim_ratios': {
+            'x_to_y': round(orig_size.x / max(orig_size.y, 0.0001), 4),
+            'x_to_z': round(orig_size.x / max(orig_size.z, 0.0001), 4),
+            'y_to_z': round(orig_size.y / max(orig_size.z, 0.0001), 4),
+        },
+        'is_likely_planar': round(min(orig_size.x, orig_size.y, orig_size.z) / max(orig_max_dim, 0.0001), 6) < 0.02,
+    },
+    'glb_bounds': {
+        'min': [round(glb_min.x, 4), round(glb_min.y, 4), round(glb_min.z, 4)],
+        'max': [round(glb_max.x, 4), round(glb_max.y, 4), round(glb_max.z, 4)],
+        'size': [round(glb_size.x, 4), round(glb_size.y, 4), round(glb_size.z, 4)],
+        'center': [round(glb_center.x, 4), round(glb_center.y, 4), round(glb_center.z, 4)],
+        'max_dim': round(glb_max_dim, 4),
+        'dim_ratios': {
+            'x_to_y': round(glb_size.x / max(glb_size.y, 0.0001), 4),
+            'x_to_z': round(glb_size.x / max(glb_size.z, 0.0001), 4),
+            'y_to_z': round(glb_size.y / max(glb_size.z, 0.0001), 4),
+        },
+        'is_likely_planar': round(min(glb_size.x, glb_size.y, glb_size.z) / max(glb_max_dim, 0.0001), 6) < 0.02,
+    },
+    'conversion_preserved_geometry': {
+        'mesh_count_match': mesh_count == glb_mesh_count,
+        'max_dim_ratio': round(glb_max_dim / max(orig_max_dim, 0.0001), 6),
+    },
 }
 with open(stats_path, 'w') as f:
     json.dump(stats, f)
