@@ -1,6 +1,7 @@
-// Project context — manages projects, models, and persistence
+// Project context — manages projects/models via real backend API (project + model management only).
 import { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import type { Project, UploadedModel } from '@/types'
+import { api, mapApiModel, mapApiProject } from '@/services/api'
 import { persistence } from '@/services/persistence.service'
 
 interface ProjectContextType {
@@ -8,14 +9,16 @@ interface ProjectContextType {
   models: UploadedModel[]
   activeProject: Project | null
   setActiveProject: (project: Project | null) => void
-  addProject: (project: Project) => void
-  updateProject: (id: string, updates: Partial<Project>) => void
-  deleteProject: (id: string) => void
+  addProject: (project: Project) => Promise<Project>
+  updateProject: (id: string, updates: Partial<Project>) => Promise<void>
+  deleteProject: (id: string) => Promise<void>
   addModel: (model: UploadedModel) => void
+  uploadModelFile: (projectId: string, file: File) => Promise<UploadedModel>
   updateModel: (id: string, updates: Partial<UploadedModel>) => void
-  deleteModel: (id: string) => void
-  refreshProjects: () => void
+  deleteModel: (id: string) => Promise<void>
+  refreshProjects: () => Promise<void>
   isLoaded: boolean
+  error: string | null
 }
 
 const ProjectContext = createContext<ProjectContextType | undefined>(undefined)
@@ -25,87 +28,132 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   const [models, setModels] = useState<UploadedModel[]>([])
   const [activeProject, setActiveProject] = useState<Project | null>(null)
   const [isLoaded, setIsLoaded] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    persistence.seedIfEmpty()
-    setProjects(persistence.getProjects())
-    setModels(persistence.getModels())
-    setIsLoaded(true)
+  const refreshProjects = useCallback(async () => {
+    try {
+      setError(null)
+      const apiProjects = await api.getProjects()
+      const mapped = apiProjects.map(mapApiProject)
+      setProjects(mapped)
+      // collect current models from projects
+      const ms: UploadedModel[] = []
+      for (const p of apiProjects) {
+        if (p.currentModel) ms.push(mapApiModel(p.currentModel))
+      }
+      setModels(ms)
+      setActiveProject((prev) => prev ? (mapped.find(p => p.id === prev.id) ?? prev) : prev)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load projects from backend')
+    } finally {
+      setIsLoaded(true)
+    }
   }, [])
 
-  const addProject = useCallback((project: Project) => {
-    persistence.addProject(project)
+  useEffect(() => { void refreshProjects() }, [refreshProjects])
+
+  const addProject = useCallback(async (project: Project) => {
+    const created = await api.createProject({
+      name: project.name,
+      description: project.description,
+      buildingType: project.buildingType,
+      location: project.location,
+      buildingInfo: project.buildingInfo,
+      materials: project.materials,
+      openings: project.openings,
+      analysisStatus: project.analysisStatus || 'draft',
+    })
+    const mapped = mapApiProject(created)
     persistence.addActivity({
       id: `act-${Date.now()}`,
-      projectId: project.id,
+      projectId: mapped.id,
       type: 'project_created',
-      description: `Project "${project.name}" created via New Project wizard`,
+      description: `Project "${mapped.name}" created`,
       timestamp: new Date().toISOString(),
     })
-    setProjects(persistence.getProjects())
-  }, [])
+    await refreshProjects()
+    return mapped
+  }, [refreshProjects])
 
-  const updateProject = useCallback((id: string, updates: Partial<Project>) => {
-    persistence.updateProject(id, updates)
+  const updateProject = useCallback(async (id: string, updates: Partial<Project>) => {
+    const existing = projects.find(p => p.id === id)
+    if (!existing) return
+    const merged: Project = { ...existing, ...updates } as Project
+    await api.updateProject(id, {
+      name: merged.name,
+      description: merged.description,
+      buildingType: merged.buildingType,
+      location: merged.location,
+      buildingInfo: merged.buildingInfo,
+      materials: merged.materials,
+      openings: merged.openings,
+      analysisStatus: merged.analysisStatus,
+    })
     persistence.addActivity({
       id: `act-${Date.now()}`,
       projectId: id,
       type: 'project_modified',
-      description: 'Building information updated',
+      description: 'Project updated',
       timestamp: new Date().toISOString(),
     })
-    setProjects(persistence.getProjects())
-  }, [])
+    await refreshProjects()
+  }, [projects, refreshProjects])
 
-  const deleteProject = useCallback((id: string) => {
-    persistence.deleteProject(id)
-    setProjects(persistence.getProjects())
+  const deleteProject = useCallback(async (id: string) => {
+    await api.deleteProject(id)
+    setProjects(prev => prev.filter(p => p.id !== id))
     if (activeProject?.id === id) setActiveProject(null)
-  }, [activeProject?.id])
+    await refreshProjects()
+  }, [activeProject?.id, refreshProjects])
 
-  const addModel = useCallback((model: UploadedModel) => {
-    persistence.addModel(model)
-    // A model always belongs to a project — attach it and mark the project ready for analysis
-    persistence.updateProject(model.projectId, {
-      modelId: model.id,
-      modelUrl: model.url,
-      modelKind: model.modelKind,
-      analysisStatus: 'ready',
-    })
-    persistence.clearAnalysisResult(model.projectId)
+  const uploadModelFile = useCallback(async (projectId: string, file: File) => {
+    const res = await api.uploadModel(projectId, file)
+    const mapped = mapApiModel(res.model)
     persistence.addActivity({
       id: `act-${Date.now()}`,
-      projectId: model.projectId,
+      projectId,
       type: 'model_uploaded',
-      description: `Building model "${model.name}" uploaded and attached to project`,
+      description: `Building model "${mapped.name}" uploaded to project`,
       timestamp: new Date().toISOString(),
     })
-    setModels(persistence.getModels())
-    const updatedProjects = persistence.getProjects()
-    setProjects(updatedProjects)
-    if (activeProject?.id === model.projectId) {
-      setActiveProject(updatedProjects.find((p) => p.id === model.projectId) ?? null)
+    await refreshProjects()
+    // poll status briefly for async processing formats
+    if (mapped.processingStatus && !['Completed', 'Failed'].includes(mapped.processingStatus)) {
+      const poll = async () => {
+        for (let i = 0; i < 15; i++) {
+          await new Promise(r => setTimeout(r, 1500))
+          try {
+            const status = await api.getModelStatus(mapped.id)
+            setModels(prev => prev.map(m => m.id === mapped.id ? { ...m, processingStatus: status.processingStatus, processingError: status.processingError, processedModelUrl: status.processedModelUrl ? (status.processedModelUrl.startsWith('http') ? status.processedModelUrl : `${(import.meta as any).env?.VITE_API_BASE ?? 'http://localhost:5000'}${status.processedModelUrl}`) : m.processedModelUrl, url: (status.processedModelUrl || m.url), status: status.processingStatus === 'Completed' ? 'processed' : status.processingStatus === 'Failed' ? 'error' : 'processing' } : m))
+            if (status.processingStatus === 'Completed' || status.processingStatus === 'Failed') {
+              await refreshProjects()
+              break
+            }
+          } catch { break }
+        }
+      }
+      void poll()
     }
-  }, [activeProject?.id])
+    return mapped
+  }, [refreshProjects])
+
+  // legacy local-only helper kept for compatibility (no-op for backend mode)
+  const addModel = useCallback((model: UploadedModel) => {
+    setModels(prev => {
+      const rest = prev.filter(m => m.projectId !== model.projectId)
+      return [...rest, model]
+    })
+  }, [])
 
   const updateModel = useCallback((id: string, updates: Partial<UploadedModel>) => {
-    persistence.updateModel(id, updates)
-    setModels(persistence.getModels())
+    setModels(prev => prev.map(m => m.id === id ? { ...m, ...updates } : m))
   }, [])
 
-  const deleteModel = useCallback((id: string) => {
-    const existing = persistence.getModels().find((m) => m.id === id)
-    persistence.deleteModel(id)
-    if (existing && persistence.getProjects().some((p) => p.modelId === id)) {
-      persistence.updateProject(existing.projectId, { modelId: undefined, modelUrl: undefined })
-    }
-    setModels(persistence.getModels())
-    setProjects(persistence.getProjects())
-  }, [])
-
-  const refreshProjects = useCallback(() => {
-    setProjects(persistence.getProjects())
-  }, [])
+  const deleteModel = useCallback(async (id: string) => {
+    await api.deleteModel(id)
+    setModels(prev => prev.filter(m => m.id !== id))
+    await refreshProjects()
+  }, [refreshProjects])
 
   return (
     <ProjectContext.Provider value={{
@@ -117,10 +165,12 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
       updateProject,
       deleteProject,
       addModel,
+      uploadModelFile,
       updateModel,
       deleteModel,
       refreshProjects,
       isLoaded,
+      error,
     }}>
       {children}
     </ProjectContext.Provider>

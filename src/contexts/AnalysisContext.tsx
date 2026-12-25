@@ -151,8 +151,8 @@ export function AnalysisProvider({ children }: { children: React.ReactNode }) {
           description: `Simulated climate analysis completed for ${project.name}`,
           timestamp: new Date().toISOString(),
         })
-        updateProject(project.id, { analysisStatus: 'analysed' })
-        refreshProjects()
+        void updateProject(project.id, { analysisStatus: 'analysed' })
+        void refreshProjects()
         setAnalysisResult(result)
         setRecommendations(recs)
         setAnalysisStatus('completed')
@@ -181,8 +181,8 @@ export function AnalysisProvider({ children }: { children: React.ReactNode }) {
     if (target) {
       persistence.clearAnalysisResult(target.id)
       persistence.replaceRecommendationsForProject(target.id, [])
-      updateProject(target.id, { analysisStatus: target.modelId ? 'ready' : 'draft' })
-      refreshProjects()
+      void updateProject(target.id, { analysisStatus: target.modelId ? 'ready' : 'draft' })
+      void refreshProjects()
     }
     setAnalysisResult(null)
     setAnalysisStatus('not_started')

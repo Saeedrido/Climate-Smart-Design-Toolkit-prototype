@@ -72,28 +72,28 @@ export default function Projects() {
     handleViewProject(id)
   }
 
-  const handleDuplicateProject = (id: string) => {
+  const handleDuplicateProject = async (id: string) => {
     const project = projects.find((p) => p.id === id)
     if (!project) return
     const duplicated = {
       ...project,
-      id: 'proj-' + Math.random().toString(36).slice(2, 11),
+      id: '',
       name: `${project.name} (Copy)`,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       analysisStatus: 'draft' as const,
     }
-    addProject(duplicated)
-    handleViewProject(duplicated.id)
+    const created = await addProject(duplicated)
+    handleViewProject(created.id)
   }
 
   const handleArchiveProject = (id: string) => {
     setArchiveConfirmId(id)
   }
 
-  const handleConfirmArchive = () => {
+  const handleConfirmArchive = async () => {
     if (!archiveConfirmId) return
-    updateProject(archiveConfirmId, { analysisStatus: 'archived' })
+    await updateProject(archiveConfirmId, { analysisStatus: 'archived' })
     setArchiveConfirmId(null)
   }
 
@@ -105,9 +105,9 @@ export default function Projects() {
     setDeleteConfirmId(id)
   }
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteConfirmId) return
-    deleteProject(deleteConfirmId)
+    await deleteProject(deleteConfirmId)
     setDeleteConfirmId(null)
   }
 

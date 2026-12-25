@@ -222,6 +222,13 @@ export interface UploadedModel {
   detectedSurfaces?: number
   detectedOpenings?: number
   processedAt?: string
+  // Backend metadata (when using real API)
+  processingStatus?: string
+  processingError?: string
+  originalFileUrl?: string
+  processedModelUrl?: string
+  canRenderInBrowser?: boolean
+  renderMessage?: string
 }
 
 export interface Report {

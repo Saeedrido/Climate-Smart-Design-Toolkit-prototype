@@ -18,8 +18,6 @@ import {
 import {
   SUPPORTED_FORMATS,
   SAMPLE_MODELS,
-  createModelFromFile,
-  createModelFromSample,
   getFileExtension,
   sampleProjectUpdates,
   type SampleModel,
@@ -36,9 +34,6 @@ const STEPS = [
 
 type StepKey = (typeof STEPS)[number]['key']
 
-function generateId() {
-  return 'proj-' + Math.random().toString(36).slice(2, 11)
-}
 
 const cities = ['Lagos', 'Abuja', 'Port Harcourt', 'Kano', 'Ibadan', 'Enugu']
 const states = ['Lagos', 'FCT Abuja', 'Rivers', 'Kano', 'Oyo', 'Enugu']
@@ -47,7 +42,7 @@ const buildingTypes = [
 ]
 
 export default function NewProject() {
-  const { addProject, addModel, updateProject } = useProject()
+  const { addProject, updateProject, uploadModelFile } = useProject()
   const navigate = useNavigate()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState<StepKey>('basic')
@@ -111,26 +106,33 @@ export default function NewProject() {
   const create = async (goToUpload: boolean) => {
     if (!form.name.trim() || creating) return
     setCreating(true)
-    const project: any = {
-      id: generateId(),
-      ...form,
-      buildingType: form.buildingInfo.buildingType,
-      analysisStatus: 'draft',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }
-    addProject(project)
+    setModelError(null)
+    try {
+      const projectPayload: any = {
+        id: '',
+        ...form,
+        buildingType: form.buildingInfo.buildingType,
+        analysisStatus: 'draft',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }
+      const created = await addProject(projectPayload)
 
-    // Attach the model chosen in the wizard directly to this new project
-    if (selectedSample) {
-      updateProject(project.id, sampleProjectUpdates(selectedSample))
-      addModel(createModelFromSample(selectedSample, project.id))
-    } else if (selectedFile) {
-      const model = await createModelFromFile(selectedFile, project)
-      addModel(model)
-    }
+      // Optional: attach model during creation
+      if (selectedSample) {
+        const patch = sampleProjectUpdates(selectedSample)
+        await updateProject(created.id, { ...created, ...patch, name: created.name })
+        // Samples remain frontend demo assets (no file upload). Navigate to upload page to attach a real file.
+      } else if (selectedFile) {
+        await uploadModelFile(created.id, selectedFile)
+      }
 
-    navigate(goToUpload ? `/building-upload?projectId=${project.id}` : `/projects/${project.id}`)
+      navigate(goToUpload ? `/building-upload?projectId=${created.id}` : `/projects/${created.id}`)
+    } catch (e) {
+      setModelError(e instanceof Error ? e.message : 'Failed to create project')
+    } finally {
+      setCreating(false)
+    }
   }
 
   return (

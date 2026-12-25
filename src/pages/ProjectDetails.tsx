@@ -61,35 +61,35 @@ export default function ProjectDetails() {
     setEditing(true)
   }
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
     if (!editName.trim()) return
-    updateProject(project.id, { name: editName.trim() })
+    await updateProject(project.id, { name: editName.trim() })
     setEditing(false)
   }
 
-  const handleDuplicateProject = () => {
+  const handleDuplicateProject = async () => {
     const copy = {
       ...project,
-      id: 'proj-' + Math.random().toString(36).slice(2, 11),
+      id: '',
       name: `${project.name} (Copy)`,
       analysisStatus: 'draft' as const,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }
-    addProject(copy)
-    navigate(`/projects/${copy.id}`)
+    const created = await addProject(copy)
+    navigate(`/projects/${created.id}`)
   }
 
-  const handleDeleteProject = () => {
+  const handleDeleteProject = async () => {
     if (window.confirm(`Are you sure you want to delete "${project.name}"?`)) {
-      deleteProject(project.id)
+      await deleteProject(project.id)
       navigate('/projects')
     }
   }
 
-  const handleArchiveProject = () => {
+  const handleArchiveProject = async () => {
     if (window.confirm(`Archive "${project.name}"?`)) {
-      updateProject(project.id, { analysisStatus: 'archived' })
+      await updateProject(project.id, { analysisStatus: 'archived' })
     }
   }
 

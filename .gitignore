@@ -31,3 +31,8 @@ Thumbs.db
 
 # TypeScript
 *.tsbuildinfo
+
+# Backend
+backend/**/bin/
+backend/**/obj/
+backend/**/App_Data/

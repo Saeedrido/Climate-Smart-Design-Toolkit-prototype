@@ -655,12 +655,17 @@ export function BuildingViewer({
   const urlExt = effectiveUrl ? effectiveUrl.split('.').pop()?.toLowerCase() : ''
   const isGltf = explicitFormat === 'gltf' || explicitFormat === 'glb' || urlExt === 'gltf' || urlExt === 'glb'
   const isFbx = explicitFormat === 'fbx' || urlExt === 'fbx'
+  const isObj = explicitFormat === 'obj' || urlExt === 'obj'
   // If we resolved an IndexedDB blob URL, format detection via extension is impossible.
   // Use stored format (prop/indexedDB). As a safe fallback, prefer FBX when unknown
   // because this app's broken path is FBX uploads; GLTF still detected when known.
   const resolvedFormatUnknown = !!resolvedModelUrl && !explicitFormat && !isGltf && !isFbx
   const canLoadFbx = isFbx || resolvedFormatUnknown
   const canLoadGltf = isGltf
+  const unsupportedRenderable = !!effectiveUrl && !canLoadFbx && !canLoadGltf
+  const unsupportedMessage = isObj
+    ? 'OBJ files are stored, but this viewer does not yet include an OBJ renderer. Convert to GLB/FBX for in-browser display.'
+    : `Format ${explicitFormat || urlExt || 'unknown'} is stored but cannot be rendered in this browser viewer.`
 
   // Revoke blob URLs when they change or component unmounts
   const blobUrlRef = useRef<string | null>(null)
@@ -873,15 +878,16 @@ export function BuildingViewer({
       )}
 
       {/* Model load error overlay — shows actual error message */}
-      {modelLoadError && modelLoadErrorMessage && (
+      {(modelLoadError || unsupportedRenderable) && (modelLoadErrorMessage || unsupportedMessage) && (
         <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/90 backdrop-blur-sm text-center p-6">
           <div className="w-12 h-12 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-600 mb-4">
             <RefreshCw className="w-6 h-6" />
           </div>
-          <h3 className="text-sm font-semibold text-navy-900 mb-2">Model load failed</h3>
+          <h3 className="text-sm font-semibold text-navy-900 mb-2">Uploaded model cannot be displayed</h3>
           <p className="text-xs text-neutral-600 mb-4 max-w-md mx-auto leading-relaxed">
-            {modelLoadErrorMessage}
+            {modelLoadErrorMessage || unsupportedMessage}
           </p>
+          <p className="text-[11px] text-neutral-500 mb-4 max-w-md mx-auto">The original file remains stored on the server. The procedural demo building is not shown as a substitute for an uploaded model.</p>
           <div className="flex gap-2">
             <Button variant="primary" onClick={() => window.location.reload()}>
               Reload Page

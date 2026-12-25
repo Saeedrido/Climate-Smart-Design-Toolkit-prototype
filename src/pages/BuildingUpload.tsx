@@ -7,14 +7,12 @@ import { ChevronLeft, Upload, File, Trash2, Eye, Building2, CheckCircle2, Play }
 import BuildingViewer from '@/components/models/BuildingViewer'
 import {
   SUPPORTED_FORMATS,
-  PARSEABLE_FORMATS,
   SAMPLE_MODELS,
-  createModelFromFile,
-  createModelFromSample,
   getFileExtension,
   sampleProjectUpdates,
   type SampleModel,
 } from '@/utils/model-import'
+import { api } from '@/services/api'
 import { deriveModelKind } from '@/utils/building-model'
 import type { BuildingInfo, Materials, Openings } from '@/types'
 
@@ -29,7 +27,7 @@ const PROCESSING_STAGES = [
 ]
 
 export default function BuildingUpload() {
-  const { projects, models, activeProject, setActiveProject, addModel, updateProject } = useProject()
+  const { projects, models, activeProject, setActiveProject, uploadModelFile, refreshProjects, updateProject } = useProject()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -116,54 +114,46 @@ export default function BuildingUpload() {
     setError(null)
   }
 
-  const finishFileUpload = async () => {
-    if (!selectedProject || !selectedFile) return
-    try {
-      const model = await createModelFromFile(selectedFile, selectedProject)
-      addModel(model)
-      setProgress(100)
-      setStage('Model ready for climate analysis')
-      setStatus('processed')
-      setAttachedName(model.name)
-      setSelectedFile(null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to process uploaded model')
-      setStatus('idle')
-      setProgress(0)
-    }
-  }
-
   const startUpload = async () => {
     if (!selectedFile || !selectedProject) return
     clearIntervals()
+    setError(null)
     setUploadingState('uploading')
-
-    const uploadTimer = window.setInterval(() => {
-      setProgress((p) => Math.min(p + 10, 100))
-    }, 120)
-    intervalsRef.current.push(uploadTimer)
-
-    const finishUploadTimer = window.setTimeout(() => {
-      window.clearInterval(uploadTimer)
-      setUploadingState('processing')
-      let i = 0
-      const processingTimer = window.setInterval(() => {
-        setStage(PROCESSING_STAGES[Math.min(i, PROCESSING_STAGES.length - 1)])
-        setProgress(Math.min(10 + i * 13, 99))
-        if (i >= PROCESSING_STAGES.length) {
-          clearIntervals()
-          void finishFileUpload().catch((err) => {
-            setError(err instanceof Error ? err.message : 'Failed to process uploaded model')
-            setStatus('idle')
-            setProgress(0)
-          })
+    setProgress(15)
+    try {
+      const uploaded = await uploadModelFile(selectedProject.id, selectedFile)
+      setProgress(60)
+      setStatus('processing')
+      setStage('Model uploaded. Checking processing status...')
+      // Poll real backend status
+      for (let i = 0; i < 40; i++) {
+        const s = await api.getModelStatus(uploaded.id)
+        const pct = Math.min(95, 60 + i * 2)
+        setProgress(pct)
+        setStage(s.processingStatus === 'Queued' ? 'Queued for processing...' : s.processingStatus === 'Processing' ? 'Processing model...' : s.processingStatus === 'Completed' ? 'Model ready for climate analysis' : s.processingStatus === 'Failed' ? (s.processingError || 'Processing failed') : `Status: ${s.processingStatus}`)
+        if (s.processingStatus === 'Completed') {
+          setProgress(100)
+          setStatus('processed')
+          setAttachedName(selectedFile.name)
+          setSelectedFile(null)
+          await refreshProjects()
+          return
         }
-        i++
-      }, 320)
-      intervalsRef.current.push(processingTimer)
-    }, 720)
-    // Track timeout for cancellation
-    intervalsRef.current.push(finishUploadTimer as unknown as number)
+        if (s.processingStatus === 'Failed') {
+          setError(s.processingError || 'Model processing failed.')
+          setStatus('idle')
+          return
+        }
+        await new Promise(r => setTimeout(r, 1000))
+      }
+      // still processing; keep user informed but not "ready"
+      setStage('Processing is taking longer than expected. You can refresh status from the project page.')
+      setStatus('processing')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to upload model')
+      setStatus('idle')
+      setProgress(0)
+    }
   }
 
   const setUploadingState = (next: 'uploading' | 'processing') => {
@@ -172,19 +162,15 @@ export default function BuildingUpload() {
     setStage(next === 'uploading' ? `Uploading to ${selectedProject?.name}...` : PROCESSING_STAGES[0])
   }
 
-  const attachSample = () => {
+  const attachSample = async () => {
     if (!selectedProject || !selectedSample) return
+    // Samples are UI-only demo presets. We update project design inputs but do NOT fake a real uploaded model.
     const patch = sampleProjectUpdates(selectedSample)
-    updateProject(selectedProject.id, {
-      ...patch,
-      name: selectedProject.name,
-    })
-    const model = createModelFromSample(selectedSample, selectedProject.id)
-    addModel(model)
-    setAttachedName(`${selectedSample.name} (sample building)`)
-    setStatus('processed')
-    setProgress(100)
-    setStage('Sample model ready for climate analysis')
+    await updateProject(selectedProject.id, { ...selectedProject, ...patch, name: selectedProject.name })
+    setAttachedName(`${selectedSample.name} (sample settings applied)`)
+    setStatus('idle')
+    setProgress(0)
+    setStage('Sample settings applied. Upload a real model file to attach a renderable building model.')
     setSelectedSample(null)
   }
 
@@ -210,9 +196,9 @@ export default function BuildingUpload() {
     navigate('/climate-analysis')
   }
 
-  const isParseableFile = selectedFile
-    ? PARSEABLE_FORMATS.includes(getFileExtension(selectedFile))
-    : false
+  const selectedExt = selectedFile ? getFileExtension(selectedFile) : ''
+  const isRenderableFile = ['FBX','GLB','GLTF'].includes(selectedExt)
+  const isAcceptedFile = SUPPORTED_FORMATS.includes(selectedExt)
 
   if (projects.length === 0) {
     return (
@@ -424,7 +410,7 @@ export default function BuildingUpload() {
             {SUPPORTED_FORMATS.map((fmt) => (
               <span
                 key={fmt}
-                className={`px-2 py-1 rounded ${PARSEABLE_FORMATS.includes(fmt) ? 'bg-green-50 text-green-700 border border-green-100' : 'bg-neutral-100 text-neutral-600 border border-neutral-200'}`}
+                className={`px-2 py-1 rounded ${['FBX','GLB','GLTF'].includes(fmt) ? 'bg-green-50 text-green-700 border border-green-100' : 'bg-neutral-100 text-neutral-600 border border-neutral-200'}`}
               >
                 {fmt}
               </span>
@@ -463,16 +449,18 @@ export default function BuildingUpload() {
               </Button>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              <Button onClick={selectedSample ? attachSample : startUpload}>
+              <Button onClick={selectedSample ? () => void attachSample() : () => void startUpload()}>
                 {selectedSample
-                  ? `Attach Sample to ${selectedProject.name}`
-                  : isParseableFile
-                    ? 'Import & View in 3D'
-                    : 'Import as Demonstration'}
+                  ? `Apply Sample Settings to ${selectedProject.name}`
+                  : isRenderableFile
+                    ? 'Upload & View in 3D'
+                    : isAcceptedFile
+                      ? 'Upload for Processing/Storage'
+                      : 'Upload Model'}
               </Button>
-              {!selectedSample && !isParseableFile && (
-                <p className="text-xs text-neutral-500">
-                  This format is not natively parsed; a demonstration model will be attached using the 3D preview above.
+              {!selectedSample && selectedFile && !isRenderableFile && isAcceptedFile && (
+                <p className="text-xs text-amber-700">
+                  This format will be stored, but browser rendering may require server-side conversion (IFC/SKP/RVT) or an OBJ loader.
                 </p>
               )}
             </div>
@@ -527,7 +515,7 @@ export default function BuildingUpload() {
             <ul className="space-y-1 text-xs text-neutral-600">
               {SUPPORTED_FORMATS.map((f) => (
                 <li key={f} className="flex items-center gap-2">
-                  <span className={`w-1.5 h-1.5 rounded-full ${PARSEABLE_FORMATS.includes(f) ? 'bg-green-500' : 'bg-neutral-400'}`}></span>
+                  <span className={`w-1.5 h-1.5 rounded-full ${['FBX','GLB','GLTF'].includes(f) ? 'bg-green-500' : 'bg-neutral-400'}`}></span>
                   {f}
                 </li>
               ))}
