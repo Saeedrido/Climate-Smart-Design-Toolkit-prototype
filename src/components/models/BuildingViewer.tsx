@@ -162,11 +162,7 @@ function UploadedModelGroup({ group }: { group: THREE.Group }) {
       scene.add(axes)
       console.log('[BuildingViewer] Debug helpers added (box+axes). Remove ?debugModel=1 after diagnosis.')
     }
-    console.log('[BuildingViewer] Uploaded model added to scene:', {
-      sceneChildren: scene.children.length,
-      groupChildren: group.children.length,
-      groupVisible: group.visible,
-    })
+    console.log('[BuildingViewer] added to scene:', { sceneChildren: scene.children.length, groupChildren: group.children.length, visible: group.visible })
     return () => {
       if (boxHelper) { scene.remove(boxHelper); boxHelper.geometry.dispose(); (boxHelper.material as THREE.Material).dispose() }
       if (axes) { scene.remove(axes); axes.geometry.dispose(); (axes.material as THREE.Material).dispose() }
@@ -626,9 +622,12 @@ export function BuildingViewer({
         const blob = new Blob([arrayBuffer], { type: 'application/octet-stream' })
         const blobUrl = URL.createObjectURL(blob)
         if (!cancelled) {
-          setResolvedModelUrl(blobUrl)
+          setResolvedModelUrl((prev) => {
+            if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev)
+            return blobUrl
+          })
           if (result.format) setIndexedDbFormat(result.format)
-          console.log('[BuildingViewer] Resolved idb model to blob URL:', { modelId, bytes: arrayBuffer.byteLength, format: result.format })
+          console.log('[BuildingViewer] model blob ready:', { id: modelId.slice(-8), mb: +(arrayBuffer.byteLength/1048576).toFixed(2), format: result.format || 'unknown' })
         }
       } catch (err) {
         console.error('[BuildingViewer] Failed to read model from IndexedDB:', err)
@@ -688,28 +687,7 @@ export function BuildingViewer({
     )
   }
 
-  // WebGL context loss recovery
-  useEffect(() => {
-    const handleContextLost = (event: Event) => {
-      event.preventDefault()
-      setWebglContextLost(true)
-    }
-    const handleContextRestored = () => {
-      setWebglContextLost(false)
-    }
-
-    const canvas = document.querySelector('canvas')
-    if (canvas) {
-      canvas.addEventListener('webglcontextlost', handleContextLost)
-      canvas.addEventListener('webglcontextrestored', handleContextRestored)
-    }
-    return () => {
-      if (canvas) {
-        canvas.removeEventListener('webglcontextlost', handleContextLost)
-        canvas.removeEventListener('webglcontextrestored', handleContextRestored)
-      }
-    }
-  }, [])
+  // WebGL context loss handlers are attached in Canvas onCreated.
 
   const normalisedMode: ViewerMode =
     mode === 'heat' || mode === 'solar' || mode === 'ventilation' ? mode : 'normal'
@@ -739,7 +717,7 @@ export function BuildingViewer({
     let meshCount = 0
     group.traverse((c) => { if (c instanceof THREE.Mesh) meshCount++ })
     setModelStats({ meshes: meshCount, bounds: `${size.x.toFixed(2)} x ${size.y.toFixed(2)} x ${size.z.toFixed(2)}` })
-    console.log('[BuildingViewer] onModelLoad:', { meshCount, boundsMin: box.min.toArray(), boundsMax: box.max.toArray(), size: size.toArray() })
+    console.log('[BuildingViewer] model ready:', { meshes: meshCount, size: size.toArray().map((n:number)=>Number(n.toFixed(2))), min: box.min.toArray().map((n:number)=>Number(n.toFixed(2))), max: box.max.toArray().map((n:number)=>Number(n.toFixed(2))) })
     setUploadedModelGroup(group)
     setUploadedModelReady(true)
     setModelLoadError(false)
@@ -758,20 +736,19 @@ export function BuildingViewer({
   return (
     <div className={`relative w-full h-full bg-[#eaf0f5] overflow-hidden ${className}`}>
       <Canvas
-        shadows
-        dpr={[1, 1.75]}
+        shadows={!modelUrl}
+        dpr={modelUrl ? [1, 1.25] : [1, 1.75]}
         camera={{ position: [18, 13, 19], fov: 40, near: 0.1, far: 200 }}
-        gl={{ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
-        onCreated={({ gl, camera, scene, size }) => {
+        gl={{ antialias: !modelUrl, preserveDrawingBuffer: false, powerPreference: 'high-performance' }}
+        onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping
           gl.toneMappingExposure = 1.08
-          console.log('[BuildingViewer] Canvas created:', {
-            size,
-            drawingBuffer: { width: gl.domElement.width, height: gl.domElement.height },
-            dpr: gl.getPixelRatio(),
-            cameraPosition: camera.position.toArray(),
-            sceneChildren: scene.children.length,
-          })
+          const canvas = gl.domElement
+          const onLost = (e: Event) => { e.preventDefault(); setWebglContextLost(true); console.warn('[BuildingViewer] WebGL context lost') }
+          const onRestored = () => { setWebglContextLost(false); console.log('[BuildingViewer] WebGL context restored') }
+          canvas.addEventListener('webglcontextlost', onLost, false)
+          canvas.addEventListener('webglcontextrestored', onRestored, false)
+          console.log('[BuildingViewer] canvas:', { w: canvas.width, h: canvas.height, dpr: +gl.getPixelRatio().toFixed(2) })
         }}
       >
         <Scene
@@ -809,7 +786,7 @@ export function BuildingViewer({
             </div>
           </Html>
         )}
-        {resolvedModelUrl && !modelLoadError && (canLoadGltf || canLoadFbx) && (
+        {resolvedModelUrl && !modelLoadError && !uploadedModelReady && (canLoadGltf || canLoadFbx) && (
           <Suspense fallback={null}>
             {canLoadGltf ? (
               <GltfModelLoader

@@ -22,12 +22,15 @@ export function FbxModelLoader({
 }: FbxModelLoaderProps) {
   const loaderRef = useRef<FBXLoader | null>(null)
   const groupRef = useRef<THREE.Group | null>(null)
+  const loadedUrlRef = useRef<string | null>(null)
 
   const loadModel = useCallback(async () => {
     if (!modelUrl) {
       onError('No model URL provided')
       return
     }
+    if (loadedUrlRef.current === modelUrl) return
+    loadedUrlRef.current = modelUrl
     try {
       if (!loaderRef.current) {
         loaderRef.current = new FBXLoader()
@@ -69,7 +72,8 @@ export function FbxModelLoader({
         throw new Error('Model file is empty')
       }
 
-      console.log('[FBXLoader] Parsing FBX file, size:', arrayBuffer.byteLength, 'bytes')
+      const debugModel = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debugModel') === '1'
+      if (debugModel) console.log('[FBXLoader] parse start:', { bytes: arrayBuffer.byteLength })
 
       // Parse with FBXLoader
       const group = loader.parse(arrayBuffer, '')
@@ -101,18 +105,16 @@ export function FbxModelLoader({
           const vertexCount = pos ? pos.count : 0
           totalVertices += vertexCount
 
-          // world-space bbox for diagnostics
-          const worldBox = new THREE.Box3().setFromObject(child)
-          const mats = Array.isArray(child.material) ? child.material : [child.material]
-          const matNames = mats.map((m: THREE.Material) => m?.name || m?.type || 'unknown').join(',')
-
-          console.log(
-            `[FBXLoader] Mesh ${meshCount}: ${child.name || 'unnamed'} | visible=${child.visible} | geo=${geometry.type} | verts=${vertexCount} | worldBbox=[${worldBox.min.x.toFixed(2)},${worldBox.min.y.toFixed(2)},${worldBox.min.z.toFixed(2)}]→[${worldBox.max.x.toFixed(2)},${worldBox.max.y.toFixed(2)},${worldBox.max.z.toFixed(2)}] | mat=${matNames}`
-          )
+          if (debugModel) {
+            const worldBox = new THREE.Box3().setFromObject(child)
+            const mats = Array.isArray(child.material) ? child.material : [child.material]
+            const matNames = mats.map((m: THREE.Material) => m?.name || m?.type || 'unknown').join(',')
+            console.log(`[FBXLoader] mesh#${meshCount} ${child.name || 'unnamed'} vis=${child.visible} verts=${vertexCount} mat=${matNames} box=[${worldBox.min.toArray().map(n=>n.toFixed(1))}]..[${worldBox.max.toArray().map(n=>n.toFixed(1))}]`)
+          }
         }
       })
 
-      console.log('[FBXLoader] Model loaded:', { meshCount, visibleMeshCount, totalMeshes: meshCount, totalVertices, childCount: group.children.length })
+      console.log('[FBXLoader] summary:', { bytes: arrayBuffer.byteLength, meshes: meshCount, visible: visibleMeshCount, vertices: totalVertices, children: group.children.length })
 
       // --- Model preparation pipeline ---
       // IMPORTANT: do NOT mutate individual mesh local positions to "center" the model.
@@ -138,13 +140,7 @@ export function FbxModelLoader({
         throw new Error(`FBX model has invalid dimensions (min=${min.toArray()}, max=${max.toArray()}, size=${size.toArray()})`)
       }
 
-      console.log('[FBXLoader] Original bounds (world):', {
-        min: min.toArray().map((v) => Number(v.toFixed(3))),
-        max: max.toArray().map((v) => Number(v.toFixed(3))),
-        center: center.toArray().map((v) => Number(v.toFixed(3))),
-        size: size.toArray().map((v) => Number(v.toFixed(3))),
-        maxDim: Number(maxDim.toFixed(3)),
-      })
+      if (debugModel) console.log('[FBXLoader] original bounds:', { min:min.toArray().map((v)=>+v.toFixed(2)), max:max.toArray().map((v)=>+v.toFixed(2)), size:size.toArray().map((v)=>+v.toFixed(2)) })
 
       // Center whole model at origin (preserves internal hierarchy/transforms).
       pivot.position.sub(center)
@@ -165,21 +161,11 @@ export function FbxModelLoader({
       const box3 = new THREE.Box3().setFromObject(pivot)
       const center3 = box3.getCenter(new THREE.Vector3())
       const size3 = box3.getSize(new THREE.Vector3())
-      const min3 = box3.min.clone()
-      const max3 = box3.max.clone()
 
-      console.log('[FBXLoader] After center+scale (world):', {
-        min: min3.toArray().map((v) => Number(v.toFixed(3))),
-        max: max3.toArray().map((v) => Number(v.toFixed(3))),
-        center: center3.toArray().map((v) => Number(v.toFixed(3))),
-        size: size3.toArray().map((v) => Number(v.toFixed(3))),
-        maxDim: Number(Math.max(size3.x,size3.y,size3.z).toFixed(3)),
-        scale: Number(scale.toFixed(6)),
-      })
+      console.log('[FBXLoader] ready:', { meshes: meshCount, size: size3.toArray().map((v)=>+v.toFixed(2)), center:center3.toArray().map((v)=>+v.toFixed(2)), scale:+scale.toFixed(4) })
 
       // Optional diagnostic material mode: ?debugModel=1 renders a neutral clone overlay in viewer;
       // here we only ensure materials are visible (no permanent replacement).
-      const debugModel = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debugModel') === '1'
 
       // Ensure materials/textures are handled
       pivot.traverse((child) => {
@@ -228,6 +214,7 @@ export function FbxModelLoader({
       // Return info for camera framing
       return { center: center3.clone(), size: size3.clone() }
     } catch (err) {
+      loadedUrlRef.current = null
       const message = err instanceof Error ? err.message : 'Failed to load FBX model'
       console.error('[FBXLoader] Error:', message)
       onError(message)
