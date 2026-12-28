@@ -5,6 +5,10 @@
 // daily solar dose, and an indicative surface temperature. This keeps the
 // uploaded model at 1 draw call, responds instantly to sun-time/season sliders,
 // and never alters the cached geometry shared between pages.
+//
+// The fragment shader overrides the final output color (gl_FragColor) rather
+// than patching diffuseColor, so it works reliably with three.js's standard
+// material include resolution order.
 
 import * as THREE from 'three'
 import { sampleDaylightSunDirections, type GeoCoords } from './solar-geometry'
@@ -80,6 +84,9 @@ const fragmentHeader = /* glsl */ `
   }
 `
 
+// Override the scene radiance so the climate overlay replaces the standard
+// lighting result entirely. Injected right before opaque_fragment, which then
+// writes outgoingLight to gl_FragColor (with tonemapping/fog applied after).
 const fragmentBody = /* glsl */ `
   if (uClimateMode > 0.5) {
     vec3 n = normalize(vClimateNormal);
@@ -88,14 +95,14 @@ const fragmentBody = /* glsl */ `
     float shade = 1.0 - isWall * uOverhangShade * 0.65;
     float effectiveInc = inc * shade * uSunIntensity;
 
+    vec3 climateCol;
     if (uClimateMode < 1.5) {
       // Live solar incidence
       float level = clamp(effectiveInc * 0.62, 0.0, 1.0);
-      vec3 col = climateThermalRamp(level);
-      diffuseColor.rgb = mix(diffuseColor.rgb * 0.35, col, 0.88);
+      climateCol = climateThermalRamp(level);
     } else if (uClimateMode < 2.5) {
       // Cumulative daily solar dose on the real geometry
-      diffuseColor.rgb = mix(diffuseColor.rgb * 0.3, climateThermalRamp(vSolarDose), 0.9);
+      climateCol = climateThermalRamp(vSolarDose);
     } else {
       // Indicative surface temperature (°C mapped onto 24–46°C colour domain)
       float ambient = uAmbientTemp;
@@ -103,8 +110,10 @@ const fragmentBody = /* glsl */ `
       float gain = effectiveInc * (13.0 - uAlbedo * 7.0) + roofBonus;
       float temp = ambient + gain;
       float norm = clamp((temp - 24.0) / 22.0, 0.0, 1.0);
-      diffuseColor.rgb = mix(diffuseColor.rgb * 0.28, climateThermalRamp(norm), 0.92);
+      climateCol = climateThermalRamp(norm);
     }
+
+    outgoingLight = climateCol;
   }
 `
 
@@ -134,20 +143,28 @@ export function createClimateUniforms(): ClimateUniforms {
 
 type ShaderParameters = Parameters<THREE.Material['onBeforeCompile']>[0]
 
-function patchShader(shader: ShaderParameters, uniforms: ClimateUniforms) {
-  Object.assign(shader.uniforms, uniforms)
-  shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', `#include <common>\n${vertexHeader}`)
-    .replace('#include <project_vertex>', `#include <project_vertex>\n${vertexBody}`)
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\n${fragmentHeader}`)
-    .replace('#include <color_fragment>', `#include <color_fragment>\n${fragmentBody}`)
+function patchShader(shader: ShaderParameters, uniforms: ClimateUniforms): boolean {
+  try {
+    Object.assign(shader.uniforms, uniforms)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${vertexHeader}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\n${vertexBody}`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${fragmentHeader}`)
+      .replace('#include <opaque_fragment>', `${fragmentBody}\n#include <opaque_fragment>`)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /**
  * Manages climate overlays on a real uploaded model without mutating its cached
  * geometry or original materials. One shared uniform block keeps every mesh in
  * sync and allows instant slider updates with zero shader recompiles.
+ *
+ * If a climate material's shader fails to compile, that mesh falls back to its
+ * original material so the building never disappears.
  */
 export class ClimateMaterialController {
   readonly uniforms = createClimateUniforms()
@@ -156,6 +173,7 @@ export class ClimateMaterialController {
   private meshes: THREE.Mesh[] = []
   private mode: ClimateOverlayMode = 'architectural'
   private wireframe = false
+  private shaderFailed = false
 
   constructor(group: THREE.Group) {
     group.traverse((obj) => {
@@ -176,7 +194,9 @@ export class ClimateMaterialController {
               metalness: 0.02,
             })
         const mat = std as THREE.MeshStandardMaterial
-        mat.onBeforeCompile = (shader) => patchShader(shader, uniforms)
+        mat.onBeforeCompile = (shader) => {
+          if (!patchShader(shader, uniforms)) this.shaderFailed = true
+        }
         mat.needsUpdate = true
         this.climateMaterials.set(base, mat)
         return mat
@@ -190,8 +210,11 @@ export class ClimateMaterialController {
     this.mode = mode
     const modeValue = mode === 'solar-live' ? 1 : mode === 'solar-dose' ? 2 : mode === 'heat' ? 3 : 0
     this.uniforms.uClimateMode.value = modeValue
+    // If any climate shader failed to compile, keep base materials so the
+    // building never disappears in climate modes.
+    const useClimate = modeValue !== 0 && !this.shaderFailed
     for (const mesh of this.meshes) {
-      mesh.material = modeValue === 0 ? mesh.userData.__baseMaterial : mesh.userData.__climateMaterial
+      mesh.material = useClimate ? mesh.userData.__climateMaterial : mesh.userData.__baseMaterial
     }
   }
 
@@ -246,5 +269,9 @@ export class ClimateMaterialController {
 
   get isWireframe() {
     return this.wireframe
+  }
+
+  get hasShaderFailure() {
+    return this.shaderFailed
   }
 }
