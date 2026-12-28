@@ -22,6 +22,22 @@ elif ext == '.ifc':
 else:
     raise RuntimeError(f'Unsupported import format: {ext}')
 
+# Some architectural FBX exports contain geometry with zero material definitions.
+# Blender's glTF exporter then emits an unshaded white model. Do NOT invent textures or
+# materials: assign one plain neutral clay material ONLY when the source has none,
+# so the real geometry is readable in 3D while staying honest about missing source materials.
+if len(bpy.data.materials) == 0:
+    clay = bpy.data.materials.new(name='Source had no materials (neutral preview)')
+    clay.use_nodes = True
+    bsdf = clay.node_tree.nodes.get('Principled BSDF')
+    if bsdf:
+        bsdf.inputs['Base Color'].default_value = (0.78, 0.80, 0.82, 1.0)
+        bsdf.inputs['Roughness'].default_value = 0.85
+    for obj in bpy.context.scene.objects:
+        if obj.type == 'MESH':
+            obj.data.materials.clear()
+            obj.data.materials.append(clay)
+
 # Select all mesh objects for export.
 bpy.ops.object.select_all(action='DESELECT')
 for obj in bpy.context.scene.objects:
@@ -29,26 +45,6 @@ for obj in bpy.context.scene.objects:
         obj.select_set(True)
 if bpy.context.selected_objects:
     bpy.context.view_layer.objects.active = bpy.context.selected_objects[0]
-
-# --- Export GLB (optimised for browser rendering) ---
-bpy.ops.export_scene.gltf(
-    filepath=dst,
-    export_format='GLB',
-    export_copyright='climate-smart-design-toolkit',
-    export_materials='EXPORT',
-    export_image_format='JPEG',
-    export_image_webp_fallback=False,
-    export_draco_mesh_compression_enable=True,
-    export_draco_mesh_compression_level=7,
-    export_draco_position_quantization=14,
-    export_draco_normal_quantization=10,
-    export_draco_texcoord_quantization=12,
-    export_draco_color_quantization=10,
-    export_extras=True,
-    export_animations=False,
-    export_cameras=False,
-    export_lights=False,
-)
 
 # --- Stats ---
 import mathutils
@@ -91,26 +87,26 @@ if bpy.context.selected_objects:
     bpy.context.view_layer.objects.active = bpy.context.selected_objects[0]
 
 # --- Export GLB (optimised for browser rendering) ---
+# Draco compression is intentionally disabled: it requires the frontend to ship
+# matching Draco decoder files and has caused "GLTFLoader returned no result"
+# failures in some environments. Uncompressed GLB is larger but reliably loadable.
 bpy.ops.export_scene.gltf(
     filepath=dst,
     export_format='GLB',
     export_copyright='climate-smart-design-toolkit',
     export_materials='EXPORT',
     export_image_format='JPEG',
-    export_image_webp_fallback=False,
-    export_draco_mesh_compression_enable=True,
-    export_draco_mesh_compression_level=7,
-    export_draco_position_quantization=14,
-    export_draco_normal_quantization=10,
-    export_draco_texcoord_quantization=12,
-    export_draco_color_quantization=10,
-    export_extras=True,
+    export_apply=True,
+    export_yup=True,
+    export_draco_mesh_compression_enable=False,
+    export_extras=False,
     export_animations=False,
     export_cameras=False,
     export_lights=False,
 )
 
-# Re-import the exported GLB to verify its bounds
+# Re-import the exported GLB to verify its bounds (clear original scene first so mesh count isn't doubled)
+bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=dst)
 glb_min = mathutils.Vector((1e18, 1e18, 1e18))
 glb_max = mathutils.Vector((-1e18, -1e18, -1e18))

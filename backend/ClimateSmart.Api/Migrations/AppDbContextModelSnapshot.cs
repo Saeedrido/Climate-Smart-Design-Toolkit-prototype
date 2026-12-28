@@ -87,7 +87,6 @@ namespace ClimateSmart.Api.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ProcessedFormat")
-                        .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ProcessedStorageKey")
@@ -102,7 +101,6 @@ namespace ClimateSmart.Api.Migrations
 
                     b.Property<string>("ProcessingStage")
                         .IsRequired()
-                        .HasMaxLength(60)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ProcessingStatus")

@@ -3,7 +3,7 @@ import { useProject } from '@/contexts/ProjectContext'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/common/Button'
 import { Card, Badge } from '@/components/common'
-import { ChevronLeft, Upload, File, Trash2, Eye, Building2, CheckCircle2, Play } from 'lucide-react'
+import { ChevronLeft, Upload, File, Trash2, Eye, Building2, CheckCircle2, Play, RefreshCw } from 'lucide-react'
 import BuildingViewer from '@/components/models/BuildingViewer'
 import {
   SUPPORTED_FORMATS,
@@ -162,6 +162,39 @@ export default function BuildingUpload() {
     setStage(next === 'uploading' ? `Uploading to ${selectedProject?.name}...` : PROCESSING_STAGES[0])
   }
 
+  const handleReconvert = async (modelId: string) => {
+    if (!selectedProject) return
+    setError(null)
+    clearIntervals()
+    setUploadingState('processing')
+    try {
+      await api.reprocessModel(modelId)
+      for (let i = 0; i < 90; i++) {
+        const m = await api.getModel(modelId)
+        setProgress(m.processingProgress ?? 10)
+        setStage(m.processingStage || 'Converting to GLB...')
+        if (m.processingStatus === 'Completed') {
+          setProgress(100)
+          setStatus('processed')
+          setStage('Ready — GLB converted without Draco compression')
+          await refreshProjects()
+          return
+        }
+        if (m.processingStatus === 'Failed') {
+          setError(m.processingError || 'Model conversion failed.')
+          setStatus('idle')
+          return
+        }
+        await new Promise(r => setTimeout(r, 1000))
+      }
+      setError('Conversion is taking longer than expected. Refresh the page to check status.')
+      setStatus('idle')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reconvert model')
+      setStatus('idle')
+    }
+  }
+
   const attachSample = async () => {
     if (!selectedProject || !selectedSample) return
     // Samples are UI-only demo presets. We update project design inputs but do NOT fake a real uploaded model.
@@ -310,6 +343,8 @@ export default function BuildingUpload() {
               modelKind={deriveModelKind(selectedProject, currentModel)}
               modelFormat={currentModel?.format ?? null}
               modelUrl={currentModel?.url ?? null}
+              fallbackModelUrl={currentModel?.originalUrl ?? null}
+              fallbackModelFormat={currentModel?.originalFormat ?? null}
               building={preview.building}
               materials={preview.materials}
               openings={preview.openings}
@@ -369,6 +404,11 @@ export default function BuildingUpload() {
               <Button variant="outline" size="sm" onClick={goToAnalysis}>
                 <Play className="w-4 h-4 mr-2" /> Run Climate Analysis
               </Button>
+              {currentModel && currentModel.originalFormat && !['GLB', 'GLTF'].includes(currentModel.originalFormat) && (
+                <Button variant="outline" size="sm" onClick={() => handleReconvert(currentModel.id)}>
+                  <RefreshCw className="w-4 h-4 mr-2" /> Reconvert GLB
+                </Button>
+              )}
               <Button variant="ghost" size="sm" onClick={cancelUpload}>
                 Upload Another
               </Button>

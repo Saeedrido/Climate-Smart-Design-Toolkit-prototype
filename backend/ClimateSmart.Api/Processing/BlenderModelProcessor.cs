@@ -191,6 +191,7 @@ public class BlenderModelProcessor : IModelProcessor
 
             // Parse stats emitted by the Blender script.
             int? meshCount = null, triCount = null, matCount = null, texCount = null;
+            string? origBoundsJson = null, glbBoundsJson = null, conversionInfoJson = null;
             if (File.Exists(statsPath))
             {
                 try
@@ -201,12 +202,23 @@ public class BlenderModelProcessor : IModelProcessor
                     if (root.TryGetProperty("tri_count", out var tc)) triCount = tc.GetInt32();
                     if (root.TryGetProperty("mat_count", out var mac)) matCount = mac.GetInt32();
                     if (root.TryGetProperty("tex_count", out var txc)) texCount = txc.GetInt32();
+                    if (root.TryGetProperty("orig_bounds", out var ob)) origBoundsJson = ob.GetRawText();
+                    if (root.TryGetProperty("glb_bounds", out var gb)) glbBoundsJson = gb.GetRawText();
+                    if (root.TryGetProperty("conversion_preserved_geometry", out var cg)) conversionInfoJson = cg.GetRawText();
                 }
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Failed to parse Blender stats for model {ModelId}", model.Id);
                 }
             }
+
+            // Log detailed bounds comparison for flat-model investigation
+            if (!string.IsNullOrEmpty(origBoundsJson))
+                _logger.LogInformation("Blender conversion bounds (ORIGINAL) for model {ModelId}: {OrigBounds}", model.Id, origBoundsJson);
+            if (!string.IsNullOrEmpty(glbBoundsJson))
+                _logger.LogInformation("Blender conversion bounds (CONVERTED GLB) for model {ModelId}: {GlbBounds}", model.Id, glbBoundsJson);
+            if (!string.IsNullOrEmpty(conversionInfoJson))
+                _logger.LogInformation("Blender conversion geometry preservation for model {ModelId}: {ConvInfo}", model.Id, conversionInfoJson);
 
             // Save converted GLB back to storage.
             var processedStorageKey = $"projects/{model.ProjectId}/models/{model.Id}/processed.glb";
@@ -271,8 +283,26 @@ public class BlenderModelProcessor : IModelProcessor
     /// export an optimised GLB preserving geometry/materials/hierarchy/names.
     /// Emits a stats JSON with mesh/triangle/material/texture counts.
     /// </summary>
-    private static string BlenderConversionScriptPath =>
-        Path.Combine(AppContext.BaseDirectory, "Processing", "blender_convert.py");
+    private static string BlenderConversionScriptPath
+    {
+        get
+        {
+            // In `dotnet run` the base dir is bin/... so the source script may not be copied.
+            // Probe common locations and prefer the source-tree script for dev.
+            var candidates = new[]
+            {
+                Path.Combine(AppContext.BaseDirectory, "Processing", "blender_convert.py"),
+                Path.Combine(Directory.GetCurrentDirectory(), "Processing", "blender_convert.py"),
+                Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Processing", "blender_convert.py"),
+            };
+            foreach (var c in candidates)
+            {
+                var full = Path.GetFullPath(c);
+                if (File.Exists(full)) return full;
+            }
+            return Path.GetFullPath(candidates[0]);
+        }
+    }
 
     private static string? FindBlender()
     {

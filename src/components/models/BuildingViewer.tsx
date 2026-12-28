@@ -37,6 +37,9 @@ export interface BuildingViewerProps {
   modelKind?: ModelKind
   modelUrl?: string | null
   modelFormat?: string | null
+  /** Fallback when processed/render URL fails (e.g. original FBX). */
+  fallbackModelUrl?: string | null
+  fallbackModelFormat?: string | null
   analysisResult?: AnalysisResult | null
   timeOfDay?: TimeOfDay
   selectedSurfaceId?: string | null
@@ -564,6 +567,8 @@ export function BuildingViewer({
   modelKind: explicitKind,
   modelUrl = null,
   modelFormat = null,
+  fallbackModelUrl = null,
+  fallbackModelFormat = null,
   analysisResult = null,
   timeOfDay = 'afternoon',
   selectedSurfaceId = null,
@@ -593,7 +598,21 @@ export function BuildingViewer({
   const [resolvedModelUrl, setResolvedModelUrl] = useState<string | null>(null)
   const [indexedDbFormat, setIndexedDbFormat] = useState<string | null>(null)
   const [forceDiagnosticMaterial, setForceDiagnosticMaterial] = useState(false)
-  const [modelStats, setModelStats] = useState<{ meshes: number; bounds?: string } | null>(null)
+  // If processed GLB fails to load, fall back to the original uploaded file.
+  const [useFallbackSource, setUseFallbackSource] = useState(false)
+  const [modelStats, setModelStats] = useState<{
+    meshes: number
+    bounds?: string
+    size?: [number, number, number]
+    min?: [number, number, number]
+    max?: [number, number, number]
+    center?: [number, number, number]
+    dimRatios?: { xToY: number; xToZ: number; yToZ: number }
+    planarity?: { smallestDim: number; largestDim: number; ratio: number; isLikelyPlanar: boolean }
+  } | null>(null)
+  const [wireframeMode, setWireframeMode] = useState(false)
+  const [showBoundingBox, setShowBoundingBox] = useState(false)
+  const bboxHelperRef = useRef<THREE.Box3Helper | null>(null)
 
   // Refs to avoid re-render loops when onLoad callbacks change
   const uploadedModelGroupRef = useRef(uploadedModelGroup)
@@ -606,21 +625,22 @@ export function BuildingViewer({
     setUploadedModelReady(false)
     setModelStats(null)
     setForceDiagnosticMaterial(false)
-    // dispose previous group when switching models
+    setUseFallbackSource(false)
     const prev = uploadedModelGroupRef.current
-    if (prev) {
-      disposeGroup(prev)
-    }
+    if (prev) disposeGroup(prev)
     setUploadedModelGroup(null)
-  }, [modelUrl])
+  }, [modelUrl, fallbackModelUrl])
+
+  const activeModelUrl = useFallbackSource && fallbackModelUrl ? fallbackModelUrl : modelUrl
+  const activeModelFormat = useFallbackSource && fallbackModelUrl ? (fallbackModelFormat || null) : modelFormat
 
   // Resolve idb: URLs from IndexedDB into blob URLs that 3D loaders can fetch
   useEffect(() => {
-    if (!modelUrl || !modelUrl.startsWith('idb:')) {
+    if (!activeModelUrl || !activeModelUrl.startsWith('idb:')) {
       setResolvedModelUrl(null)
       return
     }
-    const modelId = modelUrl.slice(4) // strip "idb:" prefix
+    const modelId = activeModelUrl.slice(4) // strip "idb:" prefix
     let cancelled = false
     ;(async () => {
       try {
@@ -645,25 +665,17 @@ export function BuildingViewer({
         }
       }
     })()
-    return () => {
-      cancelled = true
-    }
-  }, [modelUrl])
+    return () => { cancelled = true }
+  }, [activeModelUrl])
 
-  const effectiveUrl = resolvedModelUrl || modelUrl
+  const effectiveUrl = resolvedModelUrl || activeModelUrl
   // URL to hand to the 3D loader: resolved IndexedDB blob, or a regular backend URL directly.
-  // idb: URLs are never passed to loaders until resolved into a blob URL.
-  const loaderUrl = resolvedModelUrl || (modelUrl && !modelUrl.startsWith('idb:') ? modelUrl : null)
-  const explicitFormat = modelFormat ? modelFormat.toLowerCase() : indexedDbFormat ? indexedDbFormat.toLowerCase() : ''
+  const loaderUrl = resolvedModelUrl || (activeModelUrl && !activeModelUrl.startsWith('idb:') ? activeModelUrl : null)
+  const explicitFormat = activeModelFormat ? activeModelFormat.toLowerCase() : indexedDbFormat ? indexedDbFormat.toLowerCase() : ''
   const urlExt = effectiveUrl ? effectiveUrl.split('.').pop()?.toLowerCase() : ''
-  // The URL points at the actual file to load (processed GLB when conversion ran),
-  // so the file extension takes priority over the source format for loader selection.
   const isGltf = urlExt === 'gltf' || urlExt === 'glb' || explicitFormat === 'gltf' || explicitFormat === 'glb'
   const isFbx = !isGltf && (explicitFormat === 'fbx' || urlExt === 'fbx')
   const isObj = explicitFormat === 'obj' || urlExt === 'obj'
-  // If we resolved an IndexedDB blob URL, format detection via extension is impossible.
-  // Use stored format (prop/indexedDB). As a safe fallback, prefer FBX when unknown
-  // because this app's broken path is FBX uploads; GLTF still detected when known.
   const resolvedFormatUnknown = !!resolvedModelUrl && !explicitFormat && !isGltf && !isFbx
   const canLoadFbx = isFbx || resolvedFormatUnknown
   const canLoadGltf = isGltf
@@ -731,12 +743,36 @@ export function BuildingViewer({
   const normalisedMode: ViewerMode =
     mode === 'heat' || mode === 'solar' || mode === 'ventilation' ? mode : 'normal'
 
+  // Apply wireframe mode and bounding box helper to the uploaded model
+  useEffect(() => {
+    if (!uploadedModelGroup) return
+    uploadedModelGroup.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.material = child.material || new THREE.MeshStandardMaterial()
+        ;(child.material as any).wireframe = wireframeMode
+        child.material.needsUpdate = true
+      }
+    })
+    // Update bounding box helper
+    if (showBoundingBox) {
+      if (!bboxHelperRef.current) {
+        const helper = new THREE.Box3Helper(new THREE.Box3(), 0x00ff00)
+        helper.name = 'bbox-helper'
+        uploadedModelGroup.add(helper)
+        bboxHelperRef.current = helper
+      }
+      const box = new THREE.Box3().setFromObject(uploadedModelGroup)
+      bboxHelperRef.current.box.copy(box)
+    } else if (bboxHelperRef.current) {
+      uploadedModelGroup.remove(bboxHelperRef.current)
+      bboxHelperRef.current = null
+    }
+  }, [uploadedModelGroup, wireframeMode, showBoundingBox])
+
   // Memoized load callbacks to prevent re-render loops in FbxModelLoader/GLTFModelLoader
   const onModelLoad = useCallback((group: THREE.Group) => {
     const prevGroup = uploadedModelGroupRef.current
-    if (prevGroup) {
-      disposeGroup(prevGroup)
-    }
+    if (prevGroup) disposeGroup(prevGroup)
     // Capture original materials for toggles/reset
     group.traverse((child) => {
       if (child instanceof THREE.Mesh) {
@@ -753,19 +789,69 @@ export function BuildingViewer({
     group.updateWorldMatrix(true, true)
     const box = new THREE.Box3().setFromObject(group)
     const size = box.getSize(new THREE.Vector3())
+    const center = box.getCenter(new THREE.Vector3())
     let meshCount = 0
     group.traverse((c) => { if (c instanceof THREE.Mesh) meshCount++ })
-    setModelStats({ meshes: meshCount, bounds: `${size.x.toFixed(2)} x ${size.y.toFixed(2)} x ${size.z.toFixed(2)}` })
-    console.log('[BuildingViewer] model ready:', { meshes: meshCount, size: size.toArray().map((n:number)=>Number(n.toFixed(2))), min: box.min.toArray().map((n:number)=>Number(n.toFixed(2))), max: box.max.toArray().map((n:number)=>Number(n.toFixed(2))) })
+    const dims = [size.x, size.y, size.z]
+    const sorted = [...dims].sort((a, b) => a - b)
+    const smallest = sorted[0]
+    const largest = sorted[2]
+    setModelStats({
+      meshes: meshCount,
+      bounds: `${size.x.toFixed(2)} x ${size.y.toFixed(2)} x ${size.z.toFixed(2)}`,
+      size: [+size.x.toFixed(3), +size.y.toFixed(3), +size.z.toFixed(3)],
+      min: [+box.min.x.toFixed(3), +box.min.y.toFixed(3), +box.min.z.toFixed(3)],
+      max: [+box.max.x.toFixed(3), +box.max.y.toFixed(3), +box.max.z.toFixed(3)],
+      center: [+center.x.toFixed(3), +center.y.toFixed(3), +center.z.toFixed(3)],
+      dimRatios: {
+        xToY: +(size.x / Math.max(size.y, 0.001)).toFixed(3),
+        xToZ: +(size.x / Math.max(size.z, 0.001)).toFixed(3),
+        yToZ: +(size.y / Math.max(size.z, 0.001)).toFixed(3),
+      },
+      planarity: {
+        smallestDim: +smallest.toFixed(3),
+        largestDim: +largest.toFixed(3),
+        ratio: +(smallest / Math.max(largest, 0.001)).toFixed(4),
+        isLikelyPlanar: smallest / Math.max(largest, 0.001) < 0.02,
+      },
+    })
+    console.log('[BuildingViewer] model ready:', {
+      meshes: meshCount,
+      size: size.toArray().map((n) => Number(n.toFixed(2))),
+      min: box.min.toArray().map((n) => Number(n.toFixed(2))),
+      max: box.max.toArray().map((n) => Number(n.toFixed(2))),
+      center: center.toArray().map((n) => Number(n.toFixed(2))),
+      dimRatios: {
+        xToY: +(size.x / Math.max(size.y, 0.001)).toFixed(3),
+        xToZ: +(size.x / Math.max(size.z, 0.001)).toFixed(3),
+        yToZ: +(size.y / Math.max(size.z, 0.001)).toFixed(3),
+      },
+      planarity: {
+        smallestDim: +smallest.toFixed(3),
+        largestDim: +largest.toFixed(3),
+        ratio: +(smallest / Math.max(largest, 0.001)).toFixed(4),
+        isLikelyPlanar: smallest / Math.max(largest, 0.001) < 0.02,
+      },
+    })
     setUploadedModelGroup(group)
     setUploadedModelReady(true)
     setModelLoadError(false)
   }, [])
 
   const onModelLoadError = useCallback((msg: string) => {
+    // If processed GLB fails but we have the original source file, fall back to it.
+    if (!useFallbackSource && fallbackModelUrl && activeModelUrl !== fallbackModelUrl) {
+      console.warn('[BuildingViewer] Processed model failed to load, falling back to original source:', msg)
+      setUseFallbackSource(true)
+      setModelLoadError(false)
+      setModelLoadErrorMessage(null)
+      setUploadedModelReady(false)
+      setModelStats(null)
+      return
+    }
     setModelLoadErrorMessage(msg)
     setModelLoadError(true)
-  }, [])
+  }, [useFallbackSource, fallbackModelUrl, activeModelUrl])
 
   const cameraPreset = (p: CameraPreset) => {
     setPreset(p)
@@ -855,11 +941,41 @@ export function BuildingViewer({
         </div>
       )}
       {modelStats && uploadedModelReady && (
-        <div className="absolute top-3 left-3 z-20 bg-white/88 backdrop-blur border border-neutral-200 rounded-lg px-3 py-2 shadow-sm text-[11px] text-neutral-600">
-          <div className="font-medium text-neutral-800">Model loaded</div>
-          <div>Meshes: {modelStats.meshes}</div>
-          {modelStats.bounds && <div>Bounds: {modelStats.bounds}</div>}
-        </div>
+        <>
+          <div className="absolute top-3 left-3 z-20 bg-white/88 backdrop-blur border border-neutral-200 rounded-lg px-3 py-2 shadow-sm text-[11px] text-neutral-600">
+            <div className="font-medium text-neutral-800">Model loaded</div>
+            <div>Meshes: {modelStats.meshes}</div>
+            {modelStats.bounds && <div>Bounds: {modelStats.bounds}</div>}
+            {modelStats.planarity && (
+              <div className={`text-[10px] ${modelStats.planarity.isLikelyPlanar ? 'text-amber-700 font-medium' : 'text-neutral-500'}`}>
+                Planarity: {modelStats.planarity.isLikelyPlanar ? 'LIKELY PLANAR' : '3D'} (ratio {modelStats.planarity.ratio})
+              </div>
+            )}
+            {modelStats.dimRatios && (
+              <div className="text-[10px] text-neutral-400">
+                Ratios: X:Y {modelStats.dimRatios.xToY} • X:Z {modelStats.dimRatios.xToZ} • Y:Z {modelStats.dimRatios.yToZ}
+              </div>
+            )}
+          </div>
+          <div className="absolute top-3 right-3 z-20 flex flex-col gap-1">
+            <Button
+              size="sm"
+              variant={wireframeMode ? 'secondary' : 'outline'}
+              onClick={() => setWireframeMode(!wireframeMode)}
+              title="Toggle wireframe"
+            >
+              Wireframe
+            </Button>
+            <Button
+              size="sm"
+              variant={showBoundingBox ? 'secondary' : 'outline'}
+              onClick={() => setShowBoundingBox(!showBoundingBox)}
+              title="Toggle bounding box"
+            >
+              BBox
+            </Button>
+          </div>
+        </>
       )}
 
       {webglContextLost && (

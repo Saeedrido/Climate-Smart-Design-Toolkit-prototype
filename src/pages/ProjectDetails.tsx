@@ -270,6 +270,8 @@ export default function ProjectDetails() {
             modelKind={deriveModelKind(project, attachedModel)}
             modelFormat={attachedModel?.format ?? null}
             modelUrl={attachedModel?.url ?? null}
+            fallbackModelUrl={attachedModel?.originalUrl ?? null}
+            fallbackModelFormat={attachedModel?.originalFormat ?? null}
             building={project.buildingInfo}
             materials={project.materials}
             openings={project.openings}

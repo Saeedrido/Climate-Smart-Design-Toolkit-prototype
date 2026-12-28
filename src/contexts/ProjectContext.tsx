@@ -124,7 +124,20 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
           await new Promise(r => setTimeout(r, 1500))
           try {
             const status = await api.getModelStatus(mapped.id)
-            setModels(prev => prev.map(m => m.id === mapped.id ? { ...m, processingStatus: status.processingStatus, processingError: status.processingError, processedModelUrl: status.processedModelUrl ? (status.processedModelUrl.startsWith('http') ? status.processedModelUrl : `${(import.meta as any).env?.VITE_API_BASE ?? 'http://localhost:5000'}${status.processedModelUrl}`) : m.processedModelUrl, url: (status.processedModelUrl || m.url), status: status.processingStatus === 'Completed' ? 'processed' : status.processingStatus === 'Failed' ? 'error' : 'processing' } : m))
+            const processedUrl = status.processedModelUrl
+              ? (status.processedModelUrl.startsWith('http') ? status.processedModelUrl : `${(import.meta as any).env?.VITE_API_BASE ?? 'http://localhost:5000'}${status.processedModelUrl}`)
+              : undefined
+            setModels(prev => prev.map(m => m.id === mapped.id ? {
+              ...m,
+              processingStatus: status.processingStatus,
+              processingError: status.processingError,
+              processedModelUrl: processedUrl || m.processedModelUrl,
+              url: processedUrl || m.url,
+              format: status.processingStatus === 'Completed' && processedUrl ? 'GLB' : m.format,
+              originalUrl: mapped.originalUrl || m.originalFileUrl,
+              originalFormat: mapped.originalFormat || m.format,
+              status: status.processingStatus === 'Completed' ? 'processed' : status.processingStatus === 'Failed' ? 'error' : 'processing',
+            } : m))
             if (status.processingStatus === 'Completed' || status.processingStatus === 'Failed') {
               await refreshProjects()
               break

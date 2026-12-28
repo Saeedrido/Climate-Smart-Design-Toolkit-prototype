@@ -141,6 +141,7 @@ export default function ClimateAnalysis() {
     () => buildSurfaceCatalog(floors).filter((s) => s.id.startsWith('balcony-f')).map((s) => s.name),
     [floors],
   )
+  const attachedModel = (analysisProject as any)?.model ?? (analysisProject as any)?.currentModel ?? null
   const modelKind = useMemo(() => deriveModelKind(analysisProject), [analysisProject])
 
   const selectedSurface = selectedSurfaceId
@@ -424,6 +425,10 @@ export default function ClimateAnalysis() {
                 materials={analysisProject?.materials}
                 openings={analysisProject?.openings}
                 modelKind={modelKind}
+                modelUrl={attachedModel?.url ?? null}
+                modelFormat={attachedModel?.format ?? null}
+                fallbackModelUrl={attachedModel?.originalUrl ?? null}
+                fallbackModelFormat={attachedModel?.originalFormat ?? null}
                 analysisResult={completed ? analysisResult : null}
                 timeOfDay={timeOfDay}
                 selectedSurfaceId={selectedSurfaceId}

@@ -90,10 +90,26 @@ export function FbxModelLoader({
         throw new Error('FBX model loaded but contains no meshes — file may be empty')
       }
 
-      // Diagnose the FBX hierarchy
+      // Diagnose the FBX hierarchy — always-on detailed logging
       let meshCount = 0
       let visibleMeshCount = 0
       let totalVertices = 0
+      let totalTriangles = 0
+      const meshInfos: Array<{
+        index: number
+        name: string
+        visible: boolean
+        vertices: number
+        triangles: number
+        localPos: [number, number, number]
+        localScale: [number, number, number]
+        localRot: [number, number, number, number]
+        worldPos: [number, number, number]
+        boxMin: [number, number, number]
+        boxMax: [number, number, number]
+        boxSize: [number, number, number]
+        material: string
+      }> = []
 
       group.updateWorldMatrix(true, true)
       group.traverse((child: THREE.Object3D) => {
@@ -103,14 +119,48 @@ export function FbxModelLoader({
           const geometry = child.geometry as THREE.BufferGeometry
           const pos = geometry.attributes.position
           const vertexCount = pos ? pos.count : 0
+          const index = geometry.index
+          const triangleCount = index ? index.count / 3 : vertexCount / 3
           totalVertices += vertexCount
+          totalTriangles += triangleCount
 
-          if (debugModel) {
-            const worldBox = new THREE.Box3().setFromObject(child)
-            const mats = Array.isArray(child.material) ? child.material : [child.material]
-            const matNames = mats.map((m: THREE.Material) => m?.name || m?.type || 'unknown').join(',')
-            console.log(`[FBXLoader] mesh#${meshCount} ${child.name || 'unnamed'} vis=${child.visible} verts=${vertexCount} mat=${matNames} box=[${worldBox.min.toArray().map(n=>n.toFixed(1))}]..[${worldBox.max.toArray().map(n=>n.toFixed(1))}]`)
-          }
+          const worldBox = new THREE.Box3().setFromObject(child)
+          const boxSize = worldBox.getSize(new THREE.Vector3())
+          const mats = Array.isArray(child.material) ? child.material : [child.material]
+          const matNames = mats.map((m: THREE.Material) => m?.name || m?.type || 'unknown').join(',')
+
+          const pos3 = child.position
+          const scl3 = child.scale
+          const q = child.quaternion
+          const wPos = new THREE.Vector3()
+          child.getWorldPosition(wPos)
+
+          meshInfos.push({
+            index: meshCount,
+            name: child.name || 'unnamed',
+            visible: child.visible,
+            vertices: vertexCount,
+            triangles: Math.round(triangleCount),
+            localPos: [+pos3.x.toFixed(3), +pos3.y.toFixed(3), +pos3.z.toFixed(3)],
+            localScale: [+scl3.x.toFixed(4), +scl3.y.toFixed(4), +scl3.z.toFixed(4)],
+            localRot: [+q.x.toFixed(4), +q.y.toFixed(4), +q.z.toFixed(4), +q.w.toFixed(4)],
+            worldPos: [+wPos.x.toFixed(3), +wPos.y.toFixed(3), +wPos.z.toFixed(3)],
+            boxMin: [+worldBox.min.x.toFixed(3), +worldBox.min.y.toFixed(3), +worldBox.min.z.toFixed(3)],
+            boxMax: [+worldBox.max.x.toFixed(3), +worldBox.max.y.toFixed(3), +worldBox.max.z.toFixed(3)],
+            boxSize: [+boxSize.x.toFixed(3), +boxSize.y.toFixed(3), +boxSize.z.toFixed(3)],
+            material: matNames,
+          })
+
+          console.log(
+            `[FBXLoader] mesh#${meshCount} "${child.name || 'unnamed'}"` +
+            ` vis=${child.visible} verts=${vertexCount} tris=${Math.round(triangleCount)}` +
+            ` localPos=[${pos3.x.toFixed(2)},${pos3.y.toFixed(2)},${pos3.z.toFixed(2)}]` +
+            ` scale=[${scl3.x.toFixed(3)},${scl3.y.toFixed(3)},${scl3.z.toFixed(3)}]` +
+            ` box=[${worldBox.min.x.toFixed(2)},${worldBox.min.y.toFixed(2)},${worldBox.min.z.toFixed(2)}]` +
+            `..[${worldBox.max.x.toFixed(2)},${worldBox.max.y.toFixed(2)},${worldBox.max.z.toFixed(2)}]` +
+            ` size=[${boxSize.x.toFixed(2)},${boxSize.y.toFixed(2)},${boxSize.z.toFixed(2)}]` +
+            ` mat=${matNames}`,
+          )
         }
       })
 
@@ -151,7 +201,35 @@ export function FbxModelLoader({
         throw new Error(`FBX model has invalid dimensions (min=${min.toArray()}, max=${max.toArray()}, size=${size.toArray()})`)
       }
 
-      if (debugModel) console.log('[FBXLoader] original bounds:', { min:min.toArray().map((v)=>+v.toFixed(2)), max:max.toArray().map((v)=>+v.toFixed(2)), size:size.toArray().map((v)=>+v.toFixed(2)) })
+      console.log('[FBXLoader] original bounds:', {
+        min: min.toArray().map((v) => +v.toFixed(3)),
+        max: max.toArray().map((v) => +v.toFixed(3)),
+        size: size.toArray().map((v) => +v.toFixed(3)),
+        center: center.toArray().map((v) => +v.toFixed(3)),
+        maxDim: +maxDim.toFixed(3),
+        dimRatios: {
+          xToY: +(size.x / Math.max(size.y, 0.001)).toFixed(3),
+          xToZ: +(size.x / Math.max(size.z, 0.001)).toFixed(3),
+          yToZ: +(size.y / Math.max(size.z, 0.001)).toFixed(3),
+        },
+      })
+
+      // Plane-concentration analysis: check if most mesh volume is on a single plane
+      const dims = [size.x, size.y, size.z]
+      const sortedDims = [...dims].sort((a, b) => a - b)
+      const smallestDim = sortedDims[0]
+      const largestDim = sortedDims[2]
+      const isLikelyPlanar = smallestDim / Math.max(largestDim, 0.001) < 0.02
+      console.log(
+        `[FBXLoader] planarity: smallestDim=${+smallestDim.toFixed(3)} largestDim=${+largestDim.toFixed(3)} ratio=${+(smallestDim / Math.max(largestDim, 0.001)).toFixed(4)} isLikelyPlanar=${isLikelyPlanar}`,
+      )
+
+      if (isLikelyPlanar) {
+        const thinAxis = dims.indexOf(smallestDim) === 0 ? 'X' : dims.indexOf(smallestDim) === 1 ? 'Y' : 'Z'
+        console.warn(
+          `[FBXLoader] WARNING: Model appears effectively planar — the ${thinAxis} dimension (${+smallestDim.toFixed(3)}) is less than 2% of the largest dimension (${+largestDim.toFixed(3)}). The model may look flat when viewed along the ${thinAxis} axis.`,
+        )
+      }
 
       // Center X/Z and place model base on ground (Y=0). Preserves internal hierarchy/transforms.
       pivot.position.x -= center.x
@@ -177,7 +255,42 @@ export function FbxModelLoader({
       const center3 = box3.getCenter(new THREE.Vector3())
       const size3 = box3.getSize(new THREE.Vector3())
 
-      console.log('[FBXLoader] ready:', { meshes: meshCount, size: size3.toArray().map((v)=>+v.toFixed(2)), center:center3.toArray().map((v)=>+v.toFixed(2)), scale:+scale.toFixed(4) })
+      const s3d = [size3.x, size3.y, size3.z]
+      const s3sorted = [...s3d].sort((a, b) => a - b)
+      const s3smallest = s3sorted[0]
+      const s3largest = s3sorted[2]
+      const s3planar = s3smallest / Math.max(s3largest, 0.001) < 0.02
+
+      console.log('[FBXLoader] ready:', {
+        meshes: meshCount,
+        visible: visibleMeshCount,
+        vertices: totalVertices,
+        triangles: Math.round(totalTriangles),
+        size: size3.toArray().map((v) => +v.toFixed(3)),
+        center: center3.toArray().map((v) => +v.toFixed(3)),
+        scale: +scale.toFixed(4),
+        dimRatios: {
+          xToY: +(size3.x / Math.max(size3.y, 0.001)).toFixed(3),
+          xToZ: +(size3.x / Math.max(size3.z, 0.001)).toFixed(3),
+          yToZ: +(size3.y / Math.max(size3.z, 0.001)).toFixed(3),
+        },
+        planarity: { smallestDim: +s3smallest.toFixed(3), largestDim: +s3largest.toFixed(3), ratio: +(s3smallest / Math.max(s3largest, 0.001)).toFixed(4), isLikelyPlanar: s3planar },
+      })
+      if (s3planar) {
+        const thinAxis = s3d.indexOf(s3smallest) === 0 ? 'X' : s3d.indexOf(s3smallest) === 1 ? 'Y' : 'Z'
+        console.warn(
+          `[FBXLoader] WARNING: After scaling, model is effectively planar — ${thinAxis} dimension (${+s3smallest.toFixed(3)}) is <2% of largest (${+s3largest.toFixed(3)}).`,
+        )
+      }
+
+      // Log all mesh infos as a grouped summary for investigation
+      console.groupCollapsed('[FBXLoader] per-mesh details')
+      meshInfos.forEach((m) => {
+        console.log(
+          `  #${m.index} "${m.name}" verts=${m.vertices} tris=${m.triangles} localPos=[${m.localPos.join(',')}] scale=[${m.localScale.join(',')}] worldPos=[${m.worldPos.join(',')}] boxSize=[${m.boxSize.join(',')}] mat=${m.material}`,
+        )
+      })
+      console.groupEnd()
 
       // Optional diagnostic material mode: ?debugModel=1 renders a neutral clone overlay in viewer;
       // here we only ensure materials are visible (no permanent replacement).

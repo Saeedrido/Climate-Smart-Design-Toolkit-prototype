@@ -76,9 +76,13 @@ function absoluteUrl(url?: string | null) {
 
 export function mapApiModel(m: ApiModel): UploadedModel {
   const sourceExt = (m.displayFormat || m.fileExtension || '').replace('.', '').toUpperCase()
-  // After conversion the renderable file is GLB; prefer the processed format so the
-  // viewer loads the converted GLB rather than the source FBX/OBJ/etc.
-  const renderFormat = (m.processedFormat || sourceExt).replace('.', '').toUpperCase()
+  // When processing completed and a processed URL exists, the pipeline converted
+  // the file to GLB. Use GLB format so the viewer loads the converted GLB,
+  // not the source FBX/OBJ/etc. (handles stale model records where processedFormat
+  // may not have been set yet).
+  const hasProcessedUrl = !!m.processedModelUrl
+  const isProcessedComplete = m.processingStatus === 'Completed' && hasProcessedUrl
+  const renderFormat = isProcessedComplete ? 'GLB' : (m.processedFormat || sourceExt).replace('.', '').toUpperCase()
   const renderUrl = absoluteUrl(m.processedModelUrl || m.originalFileUrl) || ''
   return {
     id: m.id,
@@ -87,6 +91,8 @@ export function mapApiModel(m: ApiModel): UploadedModel {
     name: m.originalFileName,
     format: renderFormat,
     processedFormat: m.processedFormat ?? undefined,
+    originalUrl: absoluteUrl(m.originalFileUrl),
+    originalFormat: sourceExt || undefined,
     size: m.fileSizeBytes,
     url: renderUrl,
     status: m.processingStatus === 'Completed' ? 'processed'
@@ -158,5 +164,6 @@ export const api = {
   },
   getModel: (id: string) => request<ApiModel>(`/api/models/${id}`),
   getModelStatus: (id: string) => request<any>(`/api/models/${id}/status`),
+  reprocessModel: (id: string) => request<ApiModel>(`/api/models/${id}/reprocess`, { method: 'POST' }),
   deleteModel: (id: string) => request<void>(`/api/models/${id}`, { method: 'DELETE' }),
 }

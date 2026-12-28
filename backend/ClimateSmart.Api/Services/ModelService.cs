@@ -97,6 +97,28 @@ public class ModelService
         return (ProjectService.ModelToDto(model), null);
     }
 
+    /// <summary>
+    /// Re-run the real conversion pipeline from the stored original file.
+    /// Useful when the converter changed (e.g. Draco disabled) and existing
+    /// processed GLBs need to be regenerated without re-uploading.
+    /// </summary>
+    public async Task<(ModelMetadataDto? dto, string? error)> ReprocessAsync(Guid modelId, CancellationToken ct)
+    {
+        var model = await _db.BuildingModels.FirstOrDefaultAsync(m => m.Id == modelId, ct);
+        if (model == null) return (null, "Model not found.");
+        if (!NeedsProcessing(model.FileExtension))
+            return (null, "GLB/GLTF models are served directly and do not need conversion.");
+
+        model.ProcessingStatus = "Queued";
+        model.ProcessingStage = "Converting to GLB";
+        model.ProcessingProgress = 10;
+        model.ProcessingError = null;
+        model.ProcessedAt = null;
+        await _db.SaveChangesAsync(ct);
+        await _queue.QueueAsync(modelId);
+        return (await GetAsync(modelId, ct), null);
+    }
+
     public async Task<ModelMetadataDto?> GetAsync(Guid modelId, CancellationToken ct)
     {
         var m = await _db.BuildingModels.FirstOrDefaultAsync(x => x.Id == modelId, ct);

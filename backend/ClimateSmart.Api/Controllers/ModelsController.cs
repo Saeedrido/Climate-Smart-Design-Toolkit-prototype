@@ -59,6 +59,14 @@ public class ModelsController : ControllerBase
         return File(stream, contentType ?? "application/octet-stream", name);
     }
 
+    [HttpPost("{id:guid}/reprocess")]
+    public async Task<ActionResult<ModelMetadataDto>> Reprocess(Guid id, CancellationToken ct)
+    {
+        var (dto, error) = await _models.ReprocessAsync(id, ct);
+        if (error != null) return BadRequest(new { message = error });
+        return Ok(dto);
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {

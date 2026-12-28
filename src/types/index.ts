@@ -213,10 +213,12 @@ export interface UploadedModel {
   projectId: string
   modelKind?: import('@/utils/building-model').ModelKind
   name: string
-  format: string                  // source format (FBX/GLB/etc)
+  format: string                  // render format used by viewer (GLB when processed exists)
   processedFormat?: string        // render format after conversion (e.g. "GLB")
   size: number
   url: string                     // processed/renderable URL (preferred) or original
+  originalUrl?: string            // original uploaded file URL (fallback)
+  originalFormat?: string         // original source format (FBX/OBJ/etc)
   status: 'uploading' | 'processing' | 'processed' | 'error'
   dimensions?: { width: number; depth: number; height: number }
   floorCount?: number
