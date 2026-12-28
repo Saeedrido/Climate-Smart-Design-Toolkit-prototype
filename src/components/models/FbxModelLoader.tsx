@@ -5,6 +5,7 @@
 // Diagnoses and fixes visibility/material issues that can hide parts of the model.
 import { useEffect, useRef, useCallback } from 'react'
 import * as THREE from 'three'
+import { optimizeModelGroup } from '@/utils/merge-model'
 import { FBXLoader } from 'three-stdlib'
 
 interface FbxModelLoaderProps {
@@ -300,8 +301,8 @@ export function FbxModelLoader({
         if (child instanceof THREE.Mesh) {
           child.visible = true
           child.frustumCulled = false // temporary safety for bad bounds; keeps actual meshes visible
-          child.castShadow = true
-          child.receiveShadow = true
+          child.castShadow = false
+          child.receiveShadow = false
           const mats = Array.isArray(child.material) ? child.material : [child.material]
           mats.forEach((m: any) => {
             if (!m) return
@@ -336,8 +337,9 @@ export function FbxModelLoader({
         console.log('[FBXLoader] debugModel=1 active: showing neutral grey diagnostic clone (original materials not modified).')
       }
 
-      groupRef.current = finalGroup
-      onLoad(finalGroup)
+      const optimized = optimizeModelGroup(finalGroup)
+      groupRef.current = optimized
+      onLoad(optimized)
 
       // Return info for camera framing
       return { center: center3.clone(), size: size3.clone() }

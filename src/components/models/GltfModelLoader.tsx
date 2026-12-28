@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { GLTFLoader, DRACOLoader } from 'three-stdlib'
 import * as THREE from 'three'
+import { optimizeModelGroup } from '@/utils/merge-model'
 
 // Configure Draco decoding once globally so any Draco-compressed GLB loads.
 const dracoLoader = new DRACOLoader()
@@ -105,8 +106,8 @@ export function GltfModelLoader({
     first.scene.traverse((child: THREE.Object3D) => {
       if (child instanceof THREE.Mesh) {
         meshCount++
-        child.castShadow = true
-        child.receiveShadow = true
+        child.castShadow = false
+        child.receiveShadow = false
         const geometry = child.geometry as THREE.BufferGeometry
         const pos = geometry.attributes.position
         const vertexCount = pos ? pos.count : 0
@@ -199,8 +200,9 @@ export function GltfModelLoader({
     })
     console.groupEnd()
 
-    groupRef.current = first.scene
-    onLoad(first.scene)
+    const optimized = optimizeModelGroup(first.scene)
+    groupRef.current = optimized
+    onLoad(optimized)
   }, [gltfResult, onLoad, onError])
 
   return null

@@ -862,9 +862,9 @@ export function BuildingViewer({
     <div className={`relative w-full h-full bg-[#eaf0f5] overflow-hidden ${className}`}>
       <Canvas
         shadows={!modelUrl}
-        dpr={modelUrl ? [1, 1.25] : [1, 1.75]}
+        dpr={modelUrl ? 1 : [1, 1.75]}
         camera={{ position: [18, 13, 19], fov: 40, near: 0.1, far: 200 }}
-        gl={{ antialias: !modelUrl, preserveDrawingBuffer: false, powerPreference: 'high-performance' }}
+        gl={{ antialias: !modelUrl, preserveDrawingBuffer: false, powerPreference: modelUrl ? 'low-power' : 'high-performance' }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping
           gl.toneMappingExposure = 1.08
