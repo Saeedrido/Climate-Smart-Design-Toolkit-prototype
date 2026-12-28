@@ -125,7 +125,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
           try {
             const status = await api.getModelStatus(mapped.id)
             const processedUrl = status.processedModelUrl
-              ? (status.processedModelUrl.startsWith('http') ? status.processedModelUrl : `${(import.meta as any).env?.VITE_API_BASE ?? 'http://localhost:5000'}${status.processedModelUrl}`)
+              ? (status.processedModelUrl.startsWith('http') ? status.processedModelUrl : `${(import.meta as any).env?.VITE_API_BASE ?? 'http://localhost:5179'}${status.processedModelUrl}`)
               : undefined
             setModels(prev => prev.map(m => m.id === mapped.id ? {
               ...m,

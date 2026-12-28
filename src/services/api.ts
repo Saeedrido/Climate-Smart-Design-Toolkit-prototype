@@ -1,6 +1,6 @@
 import type { Project, UploadedModel } from '@/types'
 
-const API_BASE = ((import.meta as any).env?.VITE_API_BASE as string | undefined) ?? 'http://localhost:5000'
+const API_BASE = ((import.meta as any).env?.VITE_API_BASE as string | undefined) ?? 'http://localhost:5179'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {

@@ -64,6 +64,47 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.Migrate();
+
+    // Re-convert any previously stored GLBs that require Draco compression.
+    // Older conversions used Draco and failed to load in the browser; the current
+    // pipeline exports plain uncompressed GLB. Re-queue from the stored original.
+    var storage = scope.ServiceProvider.GetRequiredService<IFileStorage>();
+    var queue = scope.ServiceProvider.GetRequiredService<IModelProcessingQueue>();
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    var completed = await db.BuildingModels
+        .Where(m => m.ProcessingStatus == "Completed" && m.ProcessedStorageKey != null && m.ProcessedStorageKey.EndsWith(".glb"))
+        .ToListAsync();
+    foreach (var model in completed)
+    {
+        try
+        {
+            await using var stream = await storage.OpenReadAsync(model.ProcessedStorageKey!, CancellationToken.None);
+            using var reader = new BinaryReader(stream);
+            var header = reader.ReadBytes(20);
+            if (header.Length >= 20)
+            {
+                var jsonLen = BitConverter.ToInt32(header, 12);
+                if (jsonLen > 0 && jsonLen < 2_000_000)
+                {
+                    var json = System.Text.Encoding.UTF8.GetString(reader.ReadBytes(jsonLen));
+                    if (json.Contains("KHR_draco_mesh_compression"))
+                    {
+                        model.ProcessingStatus = "Queued";
+                        model.ProcessingStage = "Converting to GLB";
+                        model.ProcessingProgress = 10;
+                        model.ProcessedAt = null;
+                        logger.LogInformation("Re-queuing Draco GLB model {ModelId} for uncompressed conversion", model.Id);
+                        await queue.QueueAsync(model.Id);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not inspect stored GLB for model {ModelId}", model.Id);
+        }
+    }
+    await db.SaveChangesAsync();
 }
 
 if (app.Environment.IsDevelopment())
