@@ -22,6 +22,7 @@ import {
   Info,
   X,
   Clock,
+  Camera,
 } from 'lucide-react'
 import {
   XAxis,
@@ -43,6 +44,7 @@ import {
   type TimeOfDay,
   type ViewerMode,
 } from '@/utils/building-model'
+import { DAY_OF_YEAR_PRESETS, formatHour } from '@/utils/solar-geometry'
 
 const MODES: { key: ViewerMode | 'cooling'; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: 'normal', label: 'Normal Architectural View', icon: Eye },
@@ -94,6 +96,11 @@ export default function ClimateAnalysis() {
   }, [analysisProject?.id])
 
   const [coolingView, setCoolingView] = useState(false)
+  // Sun time / season / what-if controls for the geometry-derived climate overlay.
+  const [sunHour, setSunHour] = useState(12)
+  const [dayOfYear, setDayOfYear] = useState(105)
+  const [albedo, setAlbedo] = useState(0.35)
+  const [overhang, setOverhang] = useState(0)
 
   // Apply highlight requests from Recommendations (query params + CustomEvent)
   useEffect(() => {
@@ -131,6 +138,15 @@ export default function ClimateAnalysis() {
   const completed = analysisStatus === 'completed' && !!analysisResult
   const activeMode: ViewerMode = completed ? viewMode : 'normal'
   const viewerMode: ViewerMode = activeMode
+  const climateMode = useMemo(
+    () =>
+      viewerMode === 'heat'
+        ? 'heat'
+        : viewerMode === 'solar'
+          ? 'solar-live'
+          : 'architectural',
+    [viewerMode],
+  )
   const heatResult = completed ? analysisResult?.heat : undefined
   const solarResult = completed ? analysisResult?.solar : undefined
   const ventilationResult = completed ? analysisResult?.ventilation : undefined
@@ -273,6 +289,16 @@ export default function ClimateAnalysis() {
                 Clear Results
               </Button>
             )}
+            {analysisProject?.model && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => navigate('/story')}
+                iconLeft={<Camera className="w-3.5 h-3.5" />}
+              >
+                Present Story Mode
+              </Button>
+            )}
           </div>
         </div>
 
@@ -397,6 +423,98 @@ export default function ClimateAnalysis() {
         )}
       </div>
 
+      {/* Sun time, season and what-if shading controls (geometry-derived overlay) */}
+      {completed && (
+        <Card padding="md">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Sun className="w-4 h-4" /> Sun &amp; climate controls
+            </CardTitle>
+            <CardDescription>
+              Shade is computed from the real sun position on your uploaded building. Colours are
+              simulated demonstration data, not a validated simulation.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+              <div className="space-y-1">
+                <label className="flex items-center justify-between text-[11px] font-medium text-neutral-600">
+                  <span>Time of day</span>
+                  <span className="text-[10px] text-neutral-400">{formatHour(sunHour)}</span>
+                </label>
+                <input
+                  type="range"
+                  min="0"
+                  max="24"
+                  step="0.5"
+                  value={sunHour}
+                  onChange={(e) => setSunHour(parseFloat(e.target.value))}
+                  className="w-full h-2 bg-neutral-200 rounded-lg appearance-none cursor-pointer accent-navy-900"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-neutral-600">Season</label>
+                <div className="flex gap-1">
+                  {DAY_OF_YEAR_PRESETS.map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => setDayOfYear(p.dayOfYear)}
+                      className={`px-2 py-1 rounded text-[10px] font-medium transition-colors ${
+                        dayOfYear === p.dayOfYear
+                          ? 'bg-navy-900 text-white'
+                          : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <label className="flex items-center justify-between text-[11px] font-medium text-neutral-600">
+                  <span>Surface reflectivity (albedo)</span>
+                  <span className="text-[10px] text-neutral-400">{Math.round(albedo * 100)}%</span>
+                </label>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={albedo}
+                  onChange={(e) => setAlbedo(parseFloat(e.target.value))}
+                  className="w-full h-2 bg-neutral-200 rounded-lg appearance-none cursor-pointer accent-navy-900"
+                />
+                <p className="text-[10px] text-neutral-500">
+                  Higher reflectivity = cooler surfaces (cool roof / light walls).
+                </p>
+              </div>
+              <div className="space-y-1">
+                <label className="flex items-center justify-between text-[11px] font-medium text-neutral-600">
+                  <span>Overhang / louver shade</span>
+                  <span className="text-[10px] text-neutral-400">{Math.round(overhang * 100)}%</span>
+                </label>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={overhang}
+                  onChange={(e) => setOverhang(parseFloat(e.target.value))}
+                  className="w-full h-2 bg-neutral-200 rounded-lg appearance-none cursor-pointer accent-navy-900"
+                />
+                <p className="text-[10px] text-neutral-500">
+                  Deeper shade on sun-facing walls.
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Main viewer + results */}
       <div className="flex flex-col xl:flex-row gap-6">
         <div className="flex-1 xl:w-3/4 min-w-0">
@@ -440,6 +558,11 @@ export default function ClimateAnalysis() {
                 }}
                 showAirflow={showAirflow}
                 ventilationFloor={ventilationFloor}
+                sunHour={sunHour}
+                dayOfYear={dayOfYear}
+                climateMode={climateMode}
+                albedo={albedo}
+                overhang={overhang}
               />
             </div>
 

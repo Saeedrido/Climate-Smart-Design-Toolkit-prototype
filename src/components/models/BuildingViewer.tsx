@@ -28,6 +28,11 @@ import {
 import { FbxModelLoader } from './FbxModelLoader'
 import { GltfModelLoader } from './GltfModelLoader'
 import { modelDb } from '@/utils/indexedDb'
+import {
+  ClimateMaterialController,
+  DOSE_SAMPLE_COUNT,
+} from '@/utils/climate-materials'
+import { getLocationCoords, solarPosition, sampleDaylightSunDirections, type GeoCoords } from '@/utils/solar-geometry'
 
 export interface BuildingViewerProps {
   mode?: ViewerMode | 'overall' | 'cooling'
@@ -49,6 +54,17 @@ export interface BuildingViewerProps {
   ventilationFloor?: number | 'all'
   showControls?: boolean
   className?: string
+
+  // Climate analysis presentation on the real uploaded model
+  sunHour?: number | null           // decimal hour (e.g. 10.5)
+  dayOfYear?: number | null         // 1-365
+  climateMode?: 'architectural' | 'solar-live' | 'solar-dose' | 'heat' | null
+  albedo?: number | null            // 0..1 surface reflectivity (what-if knob)
+  overhang?: number | null          // 0..1 shading from overhang/louvers (what-if knob)
+  sectionCut?: number | null // 0..1 section-cut height fraction, or null
+  realShadows?: boolean | null
+  showSunPath?: boolean | null
+  coords?: GeoCoords | null         // defaults to project city coords
 }
 
 type CameraPreset = 'iso' | 'front' | 'side' | 'top'
@@ -144,6 +160,17 @@ interface SceneProps {
   preset: CameraPreset
   zoomSignal: { dir: number; seq: number }
   resetSignal: number
+
+  sunHour?: number | null
+  dayOfYear?: number | null
+  climateMode?: 'architectural' | 'solar-live' | 'solar-dose' | 'heat' | null
+  albedo?: number | null
+  overhang?: number | null
+  sectionCut?: number | null
+  realShadows?: boolean | null
+  showSunPath?: boolean | null
+  windDirection?: number | null
+  coords?: GeoCoords | null
   // Real uploaded model
   hasUploadedModel: boolean
   uploadedModelGroup: THREE.Group | null
@@ -200,13 +227,22 @@ function Scene({
   preset,
   zoomSignal,
   resetSignal,
+  sunHour,
+  dayOfYear,
+  climateMode,
+  albedo,
+  overhang,
+  sectionCut,
+  realShadows,
+  showSunPath,
+  coords,
   hasUploadedModel,
   uploadedModelGroup,
   uploadedModelReady,
   forceDiagnosticMaterial,
 }: SceneProps) {
   const controlsRef = useRef<React.ElementRef<typeof OrbitControls>>(null)
-  const { camera } = useThree()
+  const { camera, gl } = useThree()
   const sun = SUN_POSITIONS[timeOfDay]
   const az = (sun.azimuth * Math.PI) / 180
   const alt = (sun.altitude * Math.PI) / 180
@@ -219,6 +255,42 @@ function Scene({
   ]
   const catalog = useMemo(() => buildSurfaceCatalog(floors), [floors])
   const roofSurface = catalog.find((s) => s.id === 'roof-main')!
+
+  // Climate controller lives on the uploaded model's meshes (one shared uniform block).
+  const climateControllerRef = useRef<ClimateMaterialController | null>(null)
+  useEffect(() => {
+    if (!hasUploadedModel || !uploadedModelGroup || climateControllerRef.current) return
+    climateControllerRef.current = new ClimateMaterialController(uploadedModelGroup)
+    return () => {
+      climateControllerRef.current?.dispose()
+      climateControllerRef.current = null
+    }
+  }, [uploadedModelGroup, hasUploadedModel])
+
+  // Sync climate slider state into the controller's shared uniforms (instant, no recompile).
+  useEffect(() => {
+    const ctrl = climateControllerRef.current
+    if (!ctrl || !uploadedModelGroup || uploadedModelGroup.children.length === 0) return
+
+    const city = coords ?? getLocationCoords()
+    const doy = Math.max(1, Math.min(365, dayOfYear ?? 105))
+    const hour = Math.max(0, Math.min(24, sunHour ?? 12))
+
+    const pos = solarPosition(city, doy, hour)
+    ctrl.uniforms.uSunDir.value.copy(pos.direction).normalize()
+    ctrl.uniforms.uSunIntensity.value = pos.isDaylight ? Math.max(0.15, Math.min(2, pos.altitude / 45)) : 0.05
+    ctrl.uniforms.uSunSamples.value = sampleDaylightSunDirections(city, doy, DOSE_SAMPLE_COUNT)
+    ctrl.uniforms.uAmbientTemp.value = pos.isDaylight ? 27 + Math.max(0, pos.altitude) * 0.15 : 24
+    ctrl.uniforms.uAlbedo.value = albedo ?? 0.35
+    ctrl.uniforms.uOverhangShade.value = overhang ?? 0
+    const box = new THREE.Box3().setFromObject(uploadedModelGroup)
+    ctrl.setSectionCut(sectionCut ?? null, box.min.y, box.max.y)
+    ctrl.setMode(climateMode ?? 'architectural')
+
+    // Section clipping lives on the materials (setSectionCut); enable local
+    // clipping on the renderer once so cutaway views work on the real model.
+    gl.localClippingEnabled = true
+  }, [uploadedModelGroup, uploadedModelReady, sunHour, dayOfYear, climateMode, albedo, overhang, sectionCut, realShadows, showSunPath, coords])
 
   const presetPosition = (p: CameraPreset): [number, number, number] => {
     switch (p) {
@@ -355,7 +427,13 @@ function Scene({
     captureOriginalColors(uploadedModelGroup)
     if (forceDiagnosticMaterial) return
 
-    if (analysisResult?.heat && (mode === 'heat' || mode === 'solar')) {
+    // When a climate overlay mode is active on the uploaded model, the shader
+    // controller owns the surface colours; skip the CPU heat pass.
+    const climateActive =
+      hasUploadedModel &&
+      climateMode !== null &&
+      climateMode !== 'architectural'
+    if (analysisResult?.heat && (mode === 'heat' || mode === 'solar') && !climateActive) {
       const meshes: THREE.Mesh[] = []
       uploadedModelGroup.traverse((child) => { if (child instanceof THREE.Mesh) meshes.push(child) })
       if (meshes.length === 0) return
@@ -403,7 +481,7 @@ function Scene({
     } else {
       resetGroupMaterials(uploadedModelGroup)
     }
-  }, [uploadedModelGroup, analysisResult, mode, forceDiagnosticMaterial])
+  }, [uploadedModelGroup, analysisResult, mode, forceDiagnosticMaterial, climateMode, hasUploadedModel])
 
   return (
     <>
@@ -590,6 +668,17 @@ export function BuildingViewer({
   ventilationFloor = 'all',
   showControls = true,
   className = '',
+  // Climate presentation defaults (wired from the parent page / URL).
+  // Types come from BuildingViewerProps; defaults make them optional here.
+  sunHour = null,
+  dayOfYear = null,
+  climateMode = null,
+  albedo = null,
+  overhang = null,
+  sectionCut = null,
+  realShadows = null,
+  showSunPath = null,
+  coords = null,
 }: BuildingViewerProps) {
   const modelKind = explicitKind ?? deriveModelKind(null, null)
   const dims = MODEL_DIMENSIONS[modelKind]
@@ -892,6 +981,15 @@ export function BuildingViewer({
           uploadedModelGroup={uploadedModelGroup}
           uploadedModelReady={uploadedModelReady}
           forceDiagnosticMaterial={forceDiagnosticMaterial}
+          sunHour={sunHour ?? null}
+          dayOfYear={dayOfYear ?? null}
+          climateMode={climateMode ?? null}
+          albedo={albedo ?? null}
+          overhang={overhang ?? null}
+          sectionCut={sectionCut ?? null}
+          realShadows={realShadows ?? false}
+          showSunPath={showSunPath ?? false}
+          coords={coords ?? null}
         />
 
         // Determine the URL to hand to the 3D loader.

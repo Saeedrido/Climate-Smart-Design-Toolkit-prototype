@@ -8,6 +8,7 @@ import {
   BuildingUpload,
   ProjectDetails,
   ClimateAnalysis,
+  StoryMode,
   Recommendations,
   CompareDesigns,
   ReportGeneration,
@@ -39,7 +40,7 @@ const pageIcons: Record<string, React.ElementType> = {
 
 export default function MainLayout() {
   const { sidebarCollapsed, toggleSidebar } = useUI()
-  const { setActiveProject } = useProject()
+  const { setActiveProject, activeProject } = useProject()
   const { user, isAuthenticated, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -165,6 +166,10 @@ export default function MainLayout() {
             <Route path="/new-project" element={<NewProject />} />
             <Route path="/building-upload" element={<BuildingUpload />} />
             <Route path="/climate-analysis" element={<ClimateAnalysis />} />
+            <Route
+              path="/story"
+              element={<StoryMode project={activeProject} onExit={() => navigate('/climate-analysis')} />}
+            />
             <Route path="/recommendations" element={<Recommendations />} />
             <Route path="/compare" element={<CompareDesigns />} />
             <Route path="/reports" element={<ReportGeneration />} />
