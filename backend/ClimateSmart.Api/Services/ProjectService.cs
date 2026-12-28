@@ -68,6 +68,10 @@ public class ProjectService
     {
         var p = await _db.Projects.Include(x => x.Models).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (p == null) return false;
+        // Break the Project -> CurrentModel -> Project FK cycle before deleting,
+        // otherwise EF Core cannot topological-sort the delete commands.
+        p.CurrentModelId = null;
+        await _db.SaveChangesAsync(ct);
         _db.Projects.Remove(p);
         await _db.SaveChangesAsync(ct);
         return true;

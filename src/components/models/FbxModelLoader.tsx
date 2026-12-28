@@ -6,6 +6,7 @@
 import { useEffect, useRef, useCallback } from 'react'
 import * as THREE from 'three'
 import { optimizeModelGroup } from '@/utils/merge-model'
+import { cloneCachedModel, getCachedModel, setCachedModel } from '@/utils/model-cache'
 import { FBXLoader } from 'three-stdlib'
 
 interface FbxModelLoaderProps {
@@ -32,6 +33,13 @@ export function FbxModelLoader({
     }
     if (loadedUrlRef.current === modelUrl) return
     loadedUrlRef.current = modelUrl
+    const cached = getCachedModel(modelUrl)
+    if (cached) {
+      console.log('[FBXLoader] reusing cached optimized model:', modelUrl)
+      groupRef.current = cached
+      onLoad(cloneCachedModel(cached))
+      return
+    }
     try {
       if (!loaderRef.current) {
         loaderRef.current = new FBXLoader()
@@ -339,7 +347,8 @@ export function FbxModelLoader({
 
       const optimized = optimizeModelGroup(finalGroup)
       groupRef.current = optimized
-      onLoad(optimized)
+      setCachedModel(modelUrl, optimized)
+      onLoad(cloneCachedModel(optimized))
 
       // Return info for camera framing
       return { center: center3.clone(), size: size3.clone() }

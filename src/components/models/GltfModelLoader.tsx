@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { GLTFLoader, DRACOLoader } from 'three-stdlib'
 import * as THREE from 'three'
 import { optimizeModelGroup } from '@/utils/merge-model'
+import { cloneCachedModel, getCachedModel, setCachedModel } from '@/utils/model-cache'
 
 // Configure Draco decoding once globally so any Draco-compressed GLB loads.
 const dracoLoader = new DRACOLoader()
@@ -37,6 +38,14 @@ export function GltfModelLoader({
   // Load the model when the URL changes.
   useEffect(() => {
     if (!modelUrl || !loaderRef.current) return
+    // Reuse optimized geometry already parsed on another page (upload -> climate analysis).
+    const cached = getCachedModel(modelUrl)
+    if (cached) {
+      console.log('[GLTFLoader] reusing cached optimized model:', modelUrl)
+      groupRef.current = cached
+      onLoad(cloneCachedModel(cached))
+      return
+    }
     const loader = loaderRef.current!
     let cancelled = false
     loader.load(
@@ -202,8 +211,9 @@ export function GltfModelLoader({
 
     const optimized = optimizeModelGroup(first.scene)
     groupRef.current = optimized
-    onLoad(optimized)
-  }, [gltfResult, onLoad, onError])
+    setCachedModel(modelUrl, optimized)
+    onLoad(cloneCachedModel(optimized))
+  }, [gltfResult, modelUrl, onLoad, onError])
 
   return null
 }

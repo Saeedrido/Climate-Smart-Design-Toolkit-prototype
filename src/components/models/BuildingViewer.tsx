@@ -63,7 +63,11 @@ function hasWebGL(): boolean {
   if (typeof document === 'undefined') return false
   try {
     const canvas = document.createElement('canvas')
-    return !!(canvas.getContext('webgl2') || canvas.getContext('webgl'))
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    // Release the probe context immediately so it does not consume one of the
+    // browser's limited WebGL contexts while the real viewer mounts.
+    ;(gl as WebGLRenderingContext | null)?.getExtension('WEBGL_lose_context')?.loseContext()
+    return !!gl
   } catch {
     return false
   }
@@ -73,7 +77,8 @@ function hasWebGL(): boolean {
 function disposeGroup(group: THREE.Group) {
   group.traverse((child) => {
     if (child instanceof THREE.Mesh) {
-      if (child.geometry) child.geometry.dispose()
+      // Shared cached geometry is reused across pages by other viewers.
+      if (child.geometry && !child.geometry.userData?.__cachedModel) child.geometry.dispose()
       if (child.material) {
         if (Array.isArray(child.material)) {
           child.material.forEach((m) => m.dispose())
@@ -230,12 +235,15 @@ function Scene({
 
   useEffect(() => {
     if (uploadedModelGroup && uploadedModelReady) return // uploaded model uses framed camera
-    if (preset === 'iso' && resetSignal === 0) return
     camera.position.set(...presetPosition(preset))
     camera.lookAt(0, totalHeight * 0.42, 0)
-    controlsRef.current?.target.set(0, totalHeight * 0.42, 0)
-    controlsRef.current?.update()
-  }, [preset, resetSignal, span, uploadedModelGroup, uploadedModelReady])
+    if (controlsRef.current) {
+      controlsRef.current.target.set(0, totalHeight * 0.42, 0)
+      controlsRef.current.minDistance = span * 0.55
+      controlsRef.current.maxDistance = span * 3.2
+      controlsRef.current.update()
+    }
+  }, [preset, resetSignal, span, totalHeight, uploadedModelGroup, uploadedModelReady])
 
   useEffect(() => {
     if (zoomSignal.seq === 0) return
@@ -264,9 +272,12 @@ function Scene({
     const sphere = box.getBoundingSphere(new THREE.Sphere())
     const radius = Math.max(sphere.radius, 0.001)
     const maxDim = Math.max(size.x, size.y, size.z, 0.001)
-    const fov = (camera as THREE.PerspectiveCamera).fov * (Math.PI / 180)
-    const fitDist = radius / Math.sin(fov / 2)
-    const distance = Math.max(maxDim * 1.8, fitDist * 1.15)
+    const persp = camera as THREE.PerspectiveCamera
+    const vFov = persp.fov * (Math.PI / 180)
+    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * (persp.aspect || 1))
+    // Fit the bounding sphere inside the narrower field of view (portrait or landscape).
+    const fitDist = radius / Math.sin(Math.min(vFov, hFov) / 2)
+    const distance = Math.max(maxDim * 1.35, fitDist * 1.08)
 
     // Camera presets for uploaded model (relative to actual model center/size)
     const dirs: Record<CameraPreset, THREE.Vector3> = {
@@ -278,8 +289,8 @@ function Scene({
     const dir = dirs[preset] || dirs.iso
     const nextPos = center.clone().addScaledVector(dir, distance)
     camera.position.copy(nextPos)
-    camera.near = Math.max(0.01, distance / 100)
-    camera.far = Math.max(100, distance * 100)
+    camera.near = Math.max(0.01, distance / 500)
+    camera.far = Math.max(200, distance * 20)
     camera.updateProjectionMatrix()
 
     controlsRef.current.target.copy(center)
@@ -397,7 +408,9 @@ function Scene({
   return (
     <>
       <color attach="background" args={[effectiveMode === 'heat' ? '#eef3f8' : '#eaf0f5']} />
-      <fog attach="fog" args={['#eaf0f5', span * 3.2, span * 7]} />
+      {/* Uploaded models are framed much further away than the procedural building.
+          Procedural fog would completely hide them until the user zooms in. */}
+      <fog attach="fog" args={['#eaf0f5', hasUploadedModel ? 1000 : span * 3.2, hasUploadedModel ? 5000 : span * 7]} />
 
       <ambientLight intensity={effectiveMode === 'solar' ? 0.35 : 0.85} />
       <hemisphereLight args={['#e8f2ff', '#b8b0a2', 0.55]} />
@@ -406,8 +419,8 @@ function Scene({
         intensity={sun.intensity * (effectiveMode === 'solar' ? 1.25 : 1)}
         color={timeOfDay === 'evening' ? '#ffb074' : timeOfDay === 'morning' ? '#fff0cb' : '#fffaf0'}
         castShadow={!hasUploadedModel}
-        shadow-mapSize-width={hasUploadedModel ? 512 : 2048}
-        shadow-mapSize-height={hasUploadedModel ? 512 : 2048}
+        shadow-mapSize-width={hasUploadedModel ? 512 : 1024}
+        shadow-mapSize-height={hasUploadedModel ? 512 : 1024}
         shadow-camera-left={-span * 2}
         shadow-camera-right={span * 2}
         shadow-camera-top={span * 2}
@@ -541,7 +554,7 @@ function Scene({
           scale={span * 2.4}
           blur={2.2}
           far={span}
-          resolution={512}
+          resolution={256}
           color="#3d4c5c"
         />
       )}
@@ -553,7 +566,6 @@ function Scene({
         minDistance={span * 0.55}
         maxDistance={span * 3.2}
         maxPolarAngle={Math.PI / 2 - 0.03}
-        target={[0, totalHeight * 0.42, 0]}
       />
     </>
   )
@@ -717,28 +729,9 @@ export function BuildingViewer({
     )
   }
 
-  if (webglContextLost) {
-    return (
-      <div className={`relative w-full h-full bg-[#eaf0f5] ${className}`}>
-        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/92 backdrop-blur-sm text-center p-6">
-          <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 mb-4">
-            <RefreshCw className="w-6 h-6" />
-          </div>
-          <h3 className="text-sm font-semibold text-navy-900 mb-2">3D viewer paused (WebGL context lost)</h3>
-          <p className="text-xs text-neutral-600 mb-4 max-w-sm mx-auto">
-            Your model loaded, but the browser/GPU ran out of WebGL resources (common with very large FBX files).
-            The project and analysis data are still safe. Reload the viewer to try again.
-          </p>
-          <div className="flex gap-2 justify-center">
-            <Button variant="primary" onClick={() => window.location.reload()}>Reload viewer</Button>
-            <Button variant="outline" onClick={() => setWebglContextLost(false)}>Dismiss</Button>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
   // WebGL context loss handlers are attached in Canvas onCreated.
+  // IMPORTANT: keep <Canvas> mounted while the context is lost so the browser
+  // can fire `webglcontextrestored` and R3F can rebuild the scene.
 
   const normalisedMode: ViewerMode =
     mode === 'heat' || mode === 'solar' || mode === 'ventilation' ? mode : 'normal'
@@ -983,21 +976,19 @@ export function BuildingViewer({
           <div className="w-12 h-12 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-600 mb-4">
             <RefreshCw className="w-6 h-6" />
           </div>
-          <h3 className="text-sm font-semibold text-navy-900 mb-2">WebGL context lost</h3>
-          <p className="text-xs text-neutral-600 mb-4 max-w-xs mx-auto">
-            The graphics context was lost — this can happen with large 3D models
-            that exceed GPU memory. Try a smaller or simplified model, then reload the page.
+          <h3 className="text-sm font-semibold text-navy-900 mb-2">3D viewer paused (WebGL context lost)</h3>
+          <p className="text-xs text-neutral-600 mb-4 max-w-sm mx-auto">
+            The browser reset the graphics context. Waiting for automatic recovery — the project and
+            analysis data are safe. If it does not return, reload the viewer.
           </p>
-          <Button
-            variant="primary"
-            onClick={() => {
-              setWebglContextLost(false)
-              setModelLoadError(false)
-              window.location.reload()
-            }}
-          >
-            Reload Page
-          </Button>
+          <div className="flex gap-2 justify-center">
+            <Button variant="primary" onClick={() => window.location.reload()}>
+              Reload viewer
+            </Button>
+            <Button variant="outline" onClick={() => setWebglContextLost(false)}>
+              Dismiss
+            </Button>
+          </div>
         </div>
       )}
 

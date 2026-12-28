@@ -80,6 +80,7 @@ export interface Project {
   openings: Openings
   modelId?: string
   modelUrl?: string
+  model?: UploadedModel
   modelKind?: import('@/utils/building-model').ModelKind
   analysisStatus: ProjectStatus
   createdAt: string

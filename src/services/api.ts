@@ -138,6 +138,7 @@ export function mapApiProject(p: ApiProject): Project {
     modelId: model?.id,
     modelUrl: model?.url,
     modelKind: model?.modelKind,
+    model,
     analysisStatus: (p.analysisStatus as any) || 'draft',
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
