@@ -245,7 +245,7 @@ function Scene({
   selectedSurfacePosition,
 }: SceneProps) {
   const controlsRef = useRef<React.ElementRef<typeof OrbitControls>>(null)
-  const { camera, gl } = useThree()
+  const { camera, gl, scene } = useThree()
   const sun = SUN_POSITIONS[timeOfDay]
   const az = (sun.azimuth * Math.PI) / 180
   const alt = (sun.altitude * Math.PI) / 180
@@ -453,6 +453,79 @@ function Scene({
       selectedSurfaceEntry.contributingFactor ??
       'No specific advice available.'
     : 'Click a surface on the building to see its temperature and recommended action.'
+
+  // Click-to-inspect using Three.js raycaster — works for uploaded FBX/GLB models
+  // where meshes are loaded imperatively (not declarative R3F <mesh> components).
+  useEffect(() => {
+    if (!onSelectSurface) return
+    const raycaster = new THREE.Raycaster()
+    const mouse = new THREE.Vector2()
+
+    const onClick = (event: MouseEvent) => {
+      const rect = gl.domElement.getBoundingClientRect()
+      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+      mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+
+      raycaster.setFromCamera(mouse, camera)
+      // Traverse into the uploaded model group and procedural building children
+      const intersects = raycaster.intersectObjects(scene.children, true)
+
+      if (intersects.length === 0) return
+      const hit = intersects[0]
+      const mesh = hit.object as THREE.Mesh
+      const meshName = mesh.name || 'Building surface'
+      const pos = hit.point.clone()
+
+      // Try to match the clicked mesh name to an analysis surface for useful data
+      let matchedId: string | null = null
+      let matchedName = meshName
+
+      const lower = meshName.toLowerCase()
+
+      if (analysisResult?.heat?.surfaces) {
+        // Match by orientation keyword in mesh name
+        const byOrientation = analysisResult.heat.surfaces.find((s) =>
+          lower.includes(s.orientation)
+        )
+        // Match by surface-type keyword
+        const byType = analysisResult.heat.surfaces.find((s) => {
+          const n = s.name.toLowerCase()
+          return (
+            (lower.includes('wall') && n.includes('facade')) ||
+            (lower.includes('roof') && n.includes('roof')) ||
+            (lower.includes('window') && n.includes('window')) ||
+            (lower.includes('glaz') && n.includes('window')) ||
+            (lower.includes('floor') && n.includes('slab')) ||
+            (lower.includes('slab') && n.includes('slab')) ||
+            (lower.includes('balcon') && n.includes('balcony'))
+          )
+        })
+        const match = byOrientation ?? byType
+        if (match) {
+          matchedId = match.id
+          matchedName = match.name
+        }
+      } else if (analysisResult?.surfaceSolar) {
+        const byOrientation = Object.entries(analysisResult.surfaceSolar).find(([id]) =>
+          lower.includes(id.replace('facade-', '').replace('-f0', ''))
+        )
+        if (byOrientation) {
+          const [id] = byOrientation
+          matchedId = id
+          matchedName = id
+            .replace('facade-', '')
+            .replace('-f0', '')
+            .replace(/_/g, ' ')
+            .replace(/\b\w/g, (c) => c.toUpperCase())
+        }
+      }
+
+      onSelectSurface(matchedId ?? meshName, matchedName, pos)
+    }
+
+    gl.domElement.addEventListener('click', onClick)
+    return () => gl.domElement.removeEventListener('click', onClick)
+  }, [camera, scene, gl, onSelectSurface, analysisResult, timeOfDay, mode])
 
 
   // Diagnostic material toggle (isolates geometry vs material issues)
