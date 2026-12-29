@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import * as THREE from 'three'
 import { useProject } from '@/contexts/ProjectContext'
 import { useAnalysis } from '@/contexts/AnalysisContext'
 import { useSettings } from '@/contexts/SettingsContext'
@@ -91,6 +92,7 @@ export default function ClimateAnalysis() {
   const analysisProject = activeProject ?? projects[0] ?? null
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [selectedSurfaceId, setSelectedSurfaceId] = useState<string | null>(null)
+  const [selectedSurfacePosition, setSelectedSurfacePosition] = useState<{ x: number; y: number; z: number } | null>(null)
 
   // Load persisted analysis whenever the selected project changes
   useEffect(() => {
@@ -555,8 +557,10 @@ export default function ClimateAnalysis() {
                 timeOfDay={timeOfDay}
                 selectedSurfaceId={selectedSurfaceId}
                 highlightedSurfaceId={highlightedSurfaceId}
-                onSelectSurface={(id) => {
+                selectedSurfacePosition={selectedSurfacePosition ? new THREE.Vector3(selectedSurfacePosition.x, selectedSurfacePosition.y, selectedSurfacePosition.z) : null}
+                onSelectSurface={(id, _name, position) => {
                   setSelectedSurfaceId(id)
+                  setSelectedSurfacePosition(position ? { x: position.x, y: position.y, z: position.z } : null)
                   setHighlightedSurfaceId(null)
                   if (completed && viewerMode === 'normal') setViewMode('heat')
                 }}

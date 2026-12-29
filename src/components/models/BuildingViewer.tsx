@@ -49,7 +49,8 @@ export interface BuildingViewerProps {
   timeOfDay?: TimeOfDay
   selectedSurfaceId?: string | null
   highlightedSurfaceId?: string | null
-  onSelectSurface?: (id: string, name: string) => void
+  selectedSurfacePosition?: THREE.Vector3 | null
+  onSelectSurface?: (id: string, name: string, position?: THREE.Vector3) => void
   showAirflow?: boolean
   ventilationFloor?: number | 'all'
   showControls?: boolean
@@ -153,7 +154,8 @@ interface SceneProps {
   timeOfDay: TimeOfDay
   selectedSurfaceId: string | null
   highlightedSurfaceId: string | null
-  onSelectSurface?: (id: string, name: string) => void
+  selectedSurfacePosition: THREE.Vector3 | null
+  onSelectSurface?: (id: string, name: string, position?: THREE.Vector3) => void
   showAirflow: boolean
   ventilationFloor: number | 'all'
   externalShading: boolean
@@ -240,6 +242,7 @@ function Scene({
   uploadedModelGroup,
   uploadedModelReady,
   forceDiagnosticMaterial,
+  selectedSurfacePosition,
 }: SceneProps) {
   const controlsRef = useRef<React.ElementRef<typeof OrbitControls>>(null)
   const { camera, gl } = useThree()
@@ -411,6 +414,45 @@ function Scene({
         ? mode
         : 'normal'
       : 'normal'
+
+  // Label data for the clicked surface (heat temp or solar index + advice)
+  const selectedSurfaceEntry = useMemo(() => {
+    if (!selectedSurfaceId || !analysisResult) return null
+    if (mode === 'heat') {
+      return analysisResult.heat?.surfaces.find((s) => s.id === selectedSurfaceId) ?? null
+    }
+    if (mode === 'solar') {
+      const entry = analysisResult.surfaceSolar?.[selectedSurfaceId]
+      return entry
+        ? {
+            id: selectedSurfaceId,
+            name: selectedSurfaceId,
+            temperature: entry[timeOfDay] ?? 0,
+            contributingFactor: `Receives ${(entry[timeOfDay] ?? 0) * 100}% of possible sunlight at ${timeOfDay}.`,
+            suggestedImprovement: 'Add shading (overhangs, louvers, fins) or use reflective glazing to reduce heat gain.',
+          }
+        : null
+    }
+    return null
+  }, [selectedSurfaceId, analysisResult, mode, timeOfDay])
+
+  const selectedSurfaceTemp = selectedSurfaceEntry
+    ? typeof selectedSurfaceEntry.temperature === 'number'
+      ? selectedSurfaceEntry.temperature
+      : undefined
+    : undefined
+
+  const selectedSurfaceSolar = selectedSurfaceEntry
+    ? typeof selectedSurfaceEntry.temperature === 'number'
+      ? selectedSurfaceEntry.temperature
+      : undefined
+    : undefined
+
+  const selectedSurfaceAdvice = selectedSurfaceEntry
+    ? selectedSurfaceEntry.suggestedImprovement ??
+      selectedSurfaceEntry.contributingFactor ??
+      'No specific advice available.'
+    : 'Click a surface on the building to see its temperature and recommended action.'
 
 
   // Diagnostic material toggle (isolates geometry vs material issues)
@@ -667,6 +709,43 @@ function Scene({
         maxDistance={span * 3.2}
         maxPolarAngle={Math.PI / 2 - 0.03}
       />
+
+      {/* 3D label on the house — shows temperature/exposure + advice at the clicked surface */}
+      {(mode === 'heat' || mode === 'solar') && analysisResult && selectedSurfacePosition && selectedSurfaceId && (
+        <Html
+          position={selectedSurfacePosition}
+          center
+          occlude
+          pointerEvents="none"
+        >
+          <div
+            className="pointer-events-none"
+            style={{
+              background: 'rgba(255, 255, 255, 0.95)',
+              padding: '8px 12px',
+              borderRadius: 8,
+              border: '1px solid #cbd5e1',
+              boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+              fontSize: 11,
+              color: '#1f2937',
+              minWidth: '160px',
+              maxWidth: '220px',
+            }}
+          >
+            <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4, color: '#475569' }}>
+              {mode === 'heat' ? 'Surface Temperature' : 'Solar Exposure'}
+            </div>
+            <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6, color: mode === 'heat' ? '#b91c1c' : '#b45309' }}>
+              {mode === 'heat'
+                ? selectedSurfaceTemp !== undefined ? `${selectedSurfaceTemp.toFixed(1)} °C` : '— °C'
+                : selectedSurfaceSolar !== undefined ? `Index ${(selectedSurfaceSolar * 10).toFixed(1)} / 10` : '—'}
+            </div>
+            <div style={{ fontSize: 10, lineHeight: 1.35, color: '#374151' }}>
+              <strong style={{ color: '#111827' }}>What to do:</strong> {selectedSurfaceAdvice}
+            </div>
+          </div>
+        </Html>
+      )}
     </>
   )
 }
@@ -685,6 +764,7 @@ export function BuildingViewer({
   timeOfDay = 'afternoon',
   selectedSurfaceId = null,
   highlightedSurfaceId = null,
+  selectedSurfacePosition = null,
   onSelectSurface,
   showAirflow = true,
   ventilationFloor = 'all',
@@ -1012,6 +1092,7 @@ export function BuildingViewer({
           uploadedModelGroup={uploadedModelGroup}
           uploadedModelReady={uploadedModelReady}
           forceDiagnosticMaterial={forceDiagnosticMaterial}
+          selectedSurfacePosition={selectedSurfacePosition ?? null}
           sunHour={sunHour ?? null}
           dayOfYear={dayOfYear ?? null}
           climateMode={climateMode ?? null}

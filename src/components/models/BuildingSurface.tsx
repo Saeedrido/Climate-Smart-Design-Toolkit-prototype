@@ -29,7 +29,7 @@ export interface BuildingSurfaceProps {
   timeOfDay: TimeOfDay
   selected?: boolean
   highlighted?: boolean
-  onSelect?: (surfaceId: string, name: string) => void
+  onSelect?: (surfaceId: string, name: string, position?: THREE.Vector3) => void
 }
 
 export function BuildingSurface({
@@ -97,7 +97,9 @@ export function BuildingSurface({
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
-    onSelect?.(surface.id, surface.name)
+    // World-space position of the clicked surface for placing a 3D label on the house
+    const pos = e.point ? e.point.clone() : e.object.position.clone()
+    onSelect?.(surface.id, surface.name, pos)
   }
 
   const activeGeom = geometry === 'custom' ? customGeometry : boxGeom
