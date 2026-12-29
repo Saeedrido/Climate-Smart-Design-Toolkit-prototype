@@ -49,8 +49,10 @@ export interface BuildingViewerProps {
   timeOfDay?: TimeOfDay
   selectedSurfaceId?: string | null
   highlightedSurfaceId?: string | null
+  selectedSurfaceName?: string
+  selectedSurfaceAdvice?: string
   selectedSurfacePosition?: THREE.Vector3 | null
-  onSelectSurface?: (id: string, name: string, position?: THREE.Vector3) => void
+  onSelectSurface?: (id: string | null, name: string, position?: THREE.Vector3, advice?: string) => void
   showAirflow?: boolean
   ventilationFloor?: number | 'all'
   showControls?: boolean
@@ -154,8 +156,10 @@ interface SceneProps {
   timeOfDay: TimeOfDay
   selectedSurfaceId: string | null
   highlightedSurfaceId: string | null
+  selectedSurfaceName: string
+  selectedSurfaceAdvice: string
   selectedSurfacePosition: THREE.Vector3 | null
-  onSelectSurface?: (id: string, name: string, position?: THREE.Vector3) => void
+  onSelectSurface?: (id: string | null, name: string, position?: THREE.Vector3, advice?: string) => void
   showAirflow: boolean
   ventilationFloor: number | 'all'
   externalShading: boolean
@@ -242,6 +246,8 @@ function Scene({
   uploadedModelGroup,
   uploadedModelReady,
   forceDiagnosticMaterial,
+  selectedSurfaceName,
+  selectedSurfaceAdvice,
   selectedSurfacePosition,
 }: SceneProps) {
   const controlsRef = useRef<React.ElementRef<typeof OrbitControls>>(null)
@@ -448,11 +454,11 @@ function Scene({
       : undefined
     : undefined
 
-  const selectedSurfaceAdvice = selectedSurfaceEntry
-    ? selectedSurfaceEntry.suggestedImprovement ??
-      selectedSurfaceEntry.contributingFactor ??
-      'No specific advice available.'
-    : 'Click a surface on the building to see its temperature and recommended action.'
+  // Prefer the advice passed from the click handler (matched by mesh name);
+  // fall back to the looked-up surface advice, then a generic prompt.
+  const selectedSurfaceAdviceFinal = selectedSurfaceAdvice ||
+    (selectedSurfaceEntry?.suggestedImprovement ?? selectedSurfaceEntry?.contributingFactor) ||
+    'Click a surface on the building to see its temperature and recommended action.'
 
   // Click-to-inspect using Three.js raycaster — works for uploaded FBX/GLB models
   // where meshes are loaded imperatively (not declarative R3F <mesh> components).
@@ -479,48 +485,81 @@ function Scene({
       // Try to match the clicked mesh name to an analysis surface for useful data
       let matchedId: string | null = null
       let matchedName = meshName
+      let matchedAdvice = ''
 
       const lower = meshName.toLowerCase()
 
+      // Helper: find an analysis surface by orientation keyword
+      const findByOrientation = (orientations: string[]) => {
+        for (const o of orientations) {
+          if (lower.includes(o)) {
+            const s = analysisResult?.heat?.surfaces.find((x) => x.orientation === o)
+            if (s) return s
+          }
+        }
+        return null
+      }
+
       if (analysisResult?.heat?.surfaces) {
-        // Match by orientation keyword in mesh name
-        const byOrientation = analysisResult.heat.surfaces.find((s) =>
-          lower.includes(s.orientation)
-        )
-        // Match by surface-type keyword
-        const byType = analysisResult.heat.surfaces.find((s) => {
-          const n = s.name.toLowerCase()
-          return (
-            (lower.includes('wall') && n.includes('facade')) ||
-            (lower.includes('roof') && n.includes('roof')) ||
-            (lower.includes('window') && n.includes('window')) ||
-            (lower.includes('glaz') && n.includes('window')) ||
-            (lower.includes('floor') && n.includes('slab')) ||
-            (lower.includes('slab') && n.includes('slab')) ||
-            (lower.includes('balcon') && n.includes('balcony'))
-          )
-        })
-        const match = byOrientation ?? byType
+        let match: (typeof analysisResult.heat.surfaces)[number] | null = null
+
+        // 1. Try explicit orientation keywords in mesh name
+        match = findByOrientation(['west', 'east', 'south', 'north', 'roof'])
+
+        // 2. Try surface-type keywords when orientation not found
+        if (!match) {
+          if (lower.includes('roof') || lower.includes('parapet')) {
+            match = analysisResult.heat.surfaces.find((s) => s.id === 'roof-main') ?? null
+          } else if (lower.includes('window') || lower.includes('glaz')) {
+            match = analysisResult.heat.surfaces.find((s) => s.name.toLowerCase().includes('window')) ?? null
+          } else if (lower.includes('wall') || lower.includes('facade')) {
+            // Default to west-facing (usually hottest) if no orientation found
+            match = analysisResult.heat.surfaces.find((s) => s.orientation === 'west') ??
+              analysisResult.heat.surfaces[0] ?? null
+          } else if (lower.includes('floor') || lower.includes('slab')) {
+            match = analysisResult.heat.surfaces.find((s) => s.id === 'ground-slab') ?? null
+          } else if (lower.includes('balcon')) {
+            match = analysisResult.heat.surfaces.find((s) => s.name.toLowerCase().includes('balcony')) ?? null
+          }
+        }
+
         if (match) {
           matchedId = match.id
           matchedName = match.name
+          matchedAdvice = match.suggestedImprovement ?? match.contributingFactor ?? ''
+        } else {
+          // No specific surface match — give generic but useful advice
+          if (lower.includes('roof') || lower.includes('parapet')) {
+            matchedAdvice = 'Consider a high-reflectance roof finish and roof insulation to reduce heat gain.'
+          } else if (lower.includes('window') || lower.includes('glaz')) {
+            matchedAdvice = 'Use reflective glazing, blinds, or external shading to reduce heat through openings.'
+          } else {
+            matchedAdvice = 'Add shading or light-coloured finishes to reduce surface temperature.'
+          }
         }
       } else if (analysisResult?.surfaceSolar) {
-        const byOrientation = Object.entries(analysisResult.surfaceSolar).find(([id]) =>
-          lower.includes(id.replace('facade-', '').replace('-f0', ''))
-        )
-        if (byOrientation) {
-          const [id] = byOrientation
-          matchedId = id
-          matchedName = id
-            .replace('facade-', '')
-            .replace('-f0', '')
-            .replace(/_/g, ' ')
-            .replace(/\b\w/g, (c) => c.toUpperCase())
+        // Solar: match by orientation keyword
+        const orientMatch = ['west', 'east', 'south', 'north', 'roof'].find((o) => lower.includes(o))
+        if (orientMatch) {
+          const id = orientMatch === 'roof' ? 'roof-main' : `facade-${orientMatch}-f0`
+          const entry = analysisResult.surfaceSolar[id]
+          if (entry) {
+            matchedId = id
+            matchedName = id
+              .replace('facade-', '')
+              .replace('-f0', '')
+              .replace(/_/g, ' ')
+              .replace(/\b\w/g, (c) => c.toUpperCase())
+            const idx = entry[timeOfDay] ?? 0
+            matchedAdvice = `Solar index ${(idx * 10).toFixed(1)}/10 at ${timeOfDay}. Add shading (overhangs, louvers, fins) or reflective glazing to reduce heat gain.`
+          }
+        }
+        if (!matchedId) {
+          matchedAdvice = 'Add shading (overhangs, louvers, fins) or reflective glazing to reduce solar heat gain.'
         }
       }
 
-      onSelectSurface(matchedId ?? meshName, matchedName, pos)
+      onSelectSurface(matchedId ?? null, matchedName, pos, matchedAdvice)
     }
 
     gl.domElement.addEventListener('click', onClick)
@@ -807,6 +846,9 @@ function Scene({
           >
             <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4, color: '#475569' }}>
               {mode === 'heat' ? 'Surface Temperature' : 'Solar Exposure'}
+              {selectedSurfaceName && (
+                <span style={{ fontSize: 9, fontWeight: 400, textTransform: 'none', marginLeft: 6, opacity: 0.7 }}>{selectedSurfaceName}</span>
+              )}
             </div>
             <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6, color: mode === 'heat' ? '#b91c1c' : '#b45309' }}>
               {mode === 'heat'
@@ -814,7 +856,7 @@ function Scene({
                 : selectedSurfaceSolar !== undefined ? `Index ${(selectedSurfaceSolar * 10).toFixed(1)} / 10` : '—'}
             </div>
             <div style={{ fontSize: 10, lineHeight: 1.35, color: '#374151' }}>
-              <strong style={{ color: '#111827' }}>What to do:</strong> {selectedSurfaceAdvice}
+              <strong style={{ color: '#111827' }}>What to do:</strong> {selectedSurfaceAdviceFinal}
             </div>
           </div>
         </Html>
@@ -837,6 +879,8 @@ export function BuildingViewer({
   timeOfDay = 'afternoon',
   selectedSurfaceId = null,
   highlightedSurfaceId = null,
+  selectedSurfaceName = '',
+  selectedSurfaceAdvice = '',
   selectedSurfacePosition = null,
   onSelectSurface,
   showAirflow = true,
@@ -1165,6 +1209,8 @@ export function BuildingViewer({
           uploadedModelGroup={uploadedModelGroup}
           uploadedModelReady={uploadedModelReady}
           forceDiagnosticMaterial={forceDiagnosticMaterial}
+          selectedSurfaceName={selectedSurfaceName}
+          selectedSurfaceAdvice={selectedSurfaceAdvice}
           selectedSurfacePosition={selectedSurfacePosition ?? null}
           sunHour={sunHour ?? null}
           dayOfYear={dayOfYear ?? null}

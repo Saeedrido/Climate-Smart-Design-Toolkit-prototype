@@ -92,6 +92,8 @@ export default function ClimateAnalysis() {
   const analysisProject = activeProject ?? projects[0] ?? null
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [selectedSurfaceId, setSelectedSurfaceId] = useState<string | null>(null)
+  const [selectedSurfaceName, setSelectedSurfaceName] = useState<string>('')
+  const [selectedSurfaceAdvice, setSelectedSurfaceAdvice] = useState<string>('')
   const [selectedSurfacePosition, setSelectedSurfacePosition] = useState<{ x: number; y: number; z: number } | null>(null)
 
   // Load persisted analysis whenever the selected project changes
@@ -558,8 +560,12 @@ export default function ClimateAnalysis() {
                 selectedSurfaceId={selectedSurfaceId}
                 highlightedSurfaceId={highlightedSurfaceId}
                 selectedSurfacePosition={selectedSurfacePosition ? new THREE.Vector3(selectedSurfacePosition.x, selectedSurfacePosition.y, selectedSurfacePosition.z) : null}
-                onSelectSurface={(id, _name, position) => {
+                selectedSurfaceName={selectedSurfaceName}
+                selectedSurfaceAdvice={selectedSurfaceAdvice}
+                onSelectSurface={(id, name, position, advice) => {
                   setSelectedSurfaceId(id)
+                  setSelectedSurfaceName(name ?? '')
+                  setSelectedSurfaceAdvice(advice ?? '')
                   setSelectedSurfacePosition(position ? { x: position.x, y: position.y, z: position.z } : null)
                   setHighlightedSurfaceId(null)
                   if (completed && viewerMode === 'normal') setViewMode('heat')

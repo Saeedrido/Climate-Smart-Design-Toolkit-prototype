@@ -4,6 +4,7 @@
 // - flat terrace roof with parapet, pergola and stair penthouse (apartment)
 import { BuildingSurface } from './BuildingSurface'
 import { ThermalMaterial, type ArchitecturalPalette } from './ThermalMaterial'
+import * as THREE from 'three'
 import type { AnalysisResult } from '@/types'
 import type { SurfaceDescriptor, TimeOfDay, ViewerMode } from '@/utils/building-model'
 
@@ -16,7 +17,7 @@ interface RoofCommon {
   analysisResult: AnalysisResult | null
   timeOfDay: TimeOfDay
   roofSurface: SurfaceDescriptor
-  onSelect?: (id: string, name: string) => void
+  onSelect?: (id: string | null, name: string, position?: THREE.Vector3, advice?: string) => void
 }
 
 function hippedRoofGeometry(width: number, depth: number, height: number) {
@@ -47,8 +48,6 @@ function hippedRoofGeometry(width: number, depth: number, height: number) {
   geom.computeVertexNormals()
   return geom
 }
-
-import * as THREE from 'three'
 
 export function PitchedRoof({
   width,

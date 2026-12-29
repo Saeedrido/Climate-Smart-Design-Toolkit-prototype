@@ -72,7 +72,7 @@ export interface BuildingFloorProps {
   timeOfDay: TimeOfDay
   selectedSurfaceId?: string | null
   highlightedSurfaceId?: string | null
-  onSelectSurface?: (id: string, name: string) => void
+  onSelectSurface?: (id: string | null, name: string, position?: THREE.Vector3, advice?: string) => void
   hasRoofAbove: boolean
   externalShading?: boolean
 }
