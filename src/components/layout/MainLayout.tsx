@@ -18,7 +18,7 @@ import {
 import { useProject } from '@/contexts/ProjectContext'
 import { useAuth } from '@/contexts/AuthContext'
 import Login from '@/pages/Login'
-import { Building2, BarChart3, Leaf, Sun, Plus, FileText, History, Settings as SettingsIcon, LogOut, User2 } from 'lucide-react'
+import { Building2, BarChart3, Leaf, Sun, Plus, FileText, History, Settings as SettingsIcon, LogOut, User2, X } from 'lucide-react'
 
 const UploadIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -40,6 +40,7 @@ const pageIcons: Record<string, React.ElementType> = {
 
 export default function MainLayout() {
   const { sidebarCollapsed, toggleSidebar } = useUI()
+  const { mobileSidebarOpen, toggleMobileSidebar, setMobileSidebarOpen } = useUI()
   const { setActiveProject, activeProject } = useProject()
   const { user, isAuthenticated, logout } = useAuth()
   const navigate = useNavigate()
@@ -73,11 +74,20 @@ export default function MainLayout() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-neutral-50">
+      {/* Mobile sidebar overlay backdrop */}
+      {mobileSidebarOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/40 backdrop-blur-sm md:hidden"
+          onClick={toggleMobileSidebar}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-20 transition-all duration-300 ${
+        className={`fixed inset-y-0 left-0 z-40 transition-all duration-300 bg-white border-r border-neutral-200 shadow-2xl ${
           sidebarCollapsed ? 'w-16' : 'w-64'
-        } border-r border-neutral-200 bg-white shadow-sm`}
+        } ${mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:relative md:translate-x-0 md:static md:z-auto md:shadow-none md:border-r md:border-neutral-200`}
       >
         <div className="flex h-16 items-center gap-3 px-4 border-b border-neutral-200">
           {!sidebarCollapsed && (
@@ -90,7 +100,7 @@ export default function MainLayout() {
           )}
           <button
             onClick={toggleSidebar}
-            className="ml-auto p-2 rounded hover:bg-neutral-100 text-neutral-600"
+            className="ml-auto p-2 rounded hover:bg-neutral-100 text-neutral-600 md:hidden"
             aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             {sidebarCollapsed ? (
@@ -98,6 +108,14 @@ export default function MainLayout() {
             ) : (
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 35H4m20 0h-4M4 35h4"/></svg>
             )}
+          </button>
+          {/* Mobile close button */}
+          <button
+            onClick={toggleMobileSidebar}
+            className="p-2 rounded hover:bg-neutral-100 text-neutral-600 md:hidden"
+            aria-label="Close menu"
+          >
+            <X className="w-5 h-5" />
           </button>
         </div>
 
@@ -109,9 +127,10 @@ export default function MainLayout() {
                 key={item.key}
                 onClick={() => {
                   navigate(item.href)
+                  setMobileSidebarOpen(false)
                   if (item.key === 'Projects') setActiveProject(null)
                 }}
-                className={`flex w-full items-center gap-3 px-4 py-2.5 text-sm font-medium transition-colors ${
+                className={`flex w-full items-center gap-3 px-4 py-3 text-sm font-medium transition-colors ${
                   active
                     ? 'bg-navy-50 text-navy-900 border-r-2 border-navy-900'
                     : 'text-neutral-600 hover:bg-neutral-100 hover:text-navy-900'
@@ -127,7 +146,10 @@ export default function MainLayout() {
 
         <div className="p-4 border-t border-neutral-200">
           <button
-            onClick={() => navigate('/new-project')}
+            onClick={() => {
+              navigate('/new-project')
+              setMobileSidebarOpen(false)
+            }}
             className="flex w-full items-center gap-3 px-4 py-3 text-sm font-medium bg-navy-900 text-white rounded-lg hover:bg-navy-800 transition-colors"
           >
             <Plus className="w-4 h-4" />
@@ -144,7 +166,10 @@ export default function MainLayout() {
               </div>
             </div>
             <button
-              onClick={logout}
+              onClick={() => {
+                logout()
+                setMobileSidebarOpen(false)
+              }}
               className="flex w-full items-center gap-3 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700 rounded-lg transition-colors"
             >
               <LogOut className="w-4 h-4" />
@@ -155,9 +180,9 @@ export default function MainLayout() {
       </aside>
 
       {/* Main content */}
-      <div className={`flex-1 flex flex-col overflow-hidden ${sidebarCollapsed ? 'pl-16' : 'pl-64'}`}>
+      <div className={`flex-1 flex flex-col overflow-hidden relative ${sidebarCollapsed ? 'md:pl-16' : 'md:pl-64'}`}>
         <TopNav />
-        <main className="flex-1 overflow-y-auto p-6">
+        <main className="flex-1 overflow-y-auto p-6 md:p-6">
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/login" element={<Login />} />
