@@ -49,10 +49,12 @@ builder.Services.AddScoped<ModelService>();
 builder.Services.AddCors(opt =>
 {
     opt.AddPolicy("frontend", p => p
-        .WithOrigins(
-            "http://localhost:5173", "http://127.0.0.1:5173",
-            "http://localhost:4173", "http://127.0.0.1:4173"
-        )
+        // Vite auto-increments its dev port when 5173 is busy, so allow any
+        // local dev/preview port while keeping cross-origin access local-only.
+        .SetIsOriginAllowed(origin =>
+            Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
+            uri.Scheme == Uri.UriSchemeHttp &&
+            uri.DnsSafeHost is "localhost" or "127.0.0.1" or "::1")
         .AllowAnyHeader()
         .AllowAnyMethod()
         .WithExposedHeaders("Content-Disposition"));
