@@ -180,9 +180,9 @@ export default function MainLayout() {
       </aside>
 
       {/* Main content */}
-      <div className={`flex-1 flex flex-col overflow-hidden relative ${sidebarCollapsed ? 'md:pl-16' : 'md:pl-64'}`}>
+      <div className="flex-1 flex flex-col overflow-hidden relative min-w-0">
         <TopNav />
-        <main className="flex-1 overflow-y-auto p-6 md:p-6">
+        <main className="flex-1 overflow-y-auto p-4 md:p-6">
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/login" element={<Login />} />
