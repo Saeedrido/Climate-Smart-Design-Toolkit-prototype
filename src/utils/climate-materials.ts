@@ -186,13 +186,17 @@ export class ClimateMaterialController {
                 metalness: 0.02,
               })
           const c = std as THREE.MeshStandardMaterial
+          // Preserve glazing transparency/depth settings derived from the source
+          // model so climate colours tint real windows without hiding the interior.
+          const wasGlass = c.transparent && c.opacity < 0.9
           c.vertexColors = true
           c.map = null
           c.color.set(0xffffff)
           c.emissive.set(0x000000)
           c.emissiveIntensity = 0
-          c.roughness = 0.82
-          c.metalness = 0.02
+          c.roughness = wasGlass ? Math.min(c.roughness, 0.18) : 0.82
+          c.metalness = wasGlass ? 0 : Math.min(c.metalness, 0.12)
+          c.opacity = wasGlass ? Math.max(c.opacity, 0.36) : 1
           c.needsUpdate = true
           mat = c
           this.climateMaterials.set(base, mat)

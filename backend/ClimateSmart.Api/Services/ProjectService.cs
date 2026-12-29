@@ -112,7 +112,7 @@ public class ProjectService
             m.FloorCount, m.DetectedSurfaces, m.DetectedOpenings,
             m.IsCurrent, m.ModelKind, m.DisplayFormat, processedFormat,
             originalUrl?.Invoke(m.Id) ?? $"/api/models/{m.Id}/original",
-            processedUrl?.Invoke(m.Id) ?? (hasProcessed ? $"/api/models/{m.Id}/processed" : null),
+            processedUrl?.Invoke(m.Id) ?? (hasProcessed ? $"/api/models/{m.Id}/processed?v={m.ProcessedAt?.Ticks ?? 0}" : null),
             canRender,
             msg
         );

@@ -65,9 +65,12 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.Migrate();
 
-    // Re-convert any previously stored GLBs that require Draco compression.
-    // Older conversions used Draco and failed to load in the browser; the current
-    // pipeline exports plain uncompressed GLB. Re-queue from the stored original.
+    // Re-convert previously stored GLBs that need the current pipeline:
+    //  - older Draco-compressed GLBs failed to load in the browser;
+    //  - older material-less sources received one flat neutral clay material,
+    //    which hid window openings; the current pipeline derives a semantic
+    //    preview palette from real object names (transparent glazing, dark frames).
+    // Re-queue from the stored original; original uploads are never modified.
     var storage = scope.ServiceProvider.GetRequiredService<IFileStorage>();
     var queue = scope.ServiceProvider.GetRequiredService<IModelProcessingQueue>();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
@@ -87,13 +90,17 @@ using (var scope = app.Services.CreateScope())
                 if (jsonLen > 0 && jsonLen < 2_000_000)
                 {
                     var json = System.Text.Encoding.UTF8.GetString(reader.ReadBytes(jsonLen));
-                    if (json.Contains("KHR_draco_mesh_compression"))
+                    var needsDracoFix = json.Contains("KHR_draco_mesh_compression");
+                    var needsPaletteFix = json.Contains("Source had no materials (neutral preview)");
+                    if (needsDracoFix || needsPaletteFix)
                     {
                         model.ProcessingStatus = "Queued";
                         model.ProcessingStage = "Converting to GLB";
                         model.ProcessingProgress = 10;
                         model.ProcessedAt = null;
-                        logger.LogInformation("Re-queuing Draco GLB model {ModelId} for uncompressed conversion", model.Id);
+                        logger.LogInformation(
+                            "Re-queuing model {ModelId} ({Reason}) for current GLB conversion",
+                            model.Id, needsDracoFix ? "Draco" : "semantic preview palette");
                         await queue.QueueAsync(model.Id);
                     }
                 }

@@ -23,20 +23,78 @@ else:
     raise RuntimeError(f'Unsupported import format: {ext}')
 
 # Some architectural FBX exports contain geometry with zero material definitions.
-# Blender's glTF exporter then emits an unshaded white model. Do NOT invent textures or
-# materials: assign one plain neutral clay material ONLY when the source has none,
-# so the real geometry is readable in 3D while staying honest about missing source materials.
+# Blender's glTF exporter then emits an unshaded white model where walls, window
+# frames and glazing all merge into one flat shape. Never invent textures or claim
+# source materials exist: instead derive a clearly-labelled *semantic preview*
+# palette from the real object names in the source file (e.g. "Basic Wall 225",
+# "System Panel Glazed", "Rectangular Mullion", "Window-Casement", "Floor 75").
+# Glazing is transparent so the interior is visible through real windows, and
+# frames/mullions are dark anodized metal so window openings read crisply.
+preview_palette_applied = False
 if len(bpy.data.materials) == 0:
-    clay = bpy.data.materials.new(name='Source had no materials (neutral preview)')
-    clay.use_nodes = True
-    bsdf = clay.node_tree.nodes.get('Principled BSDF')
-    if bsdf:
-        bsdf.inputs['Base Color'].default_value = (0.78, 0.80, 0.82, 1.0)
-        bsdf.inputs['Roughness'].default_value = 0.85
+    preview_palette_applied = True
+
+    def make_preview_material(name, rgb, roughness=0.8, metallic=0.0, alpha=1.0, ior=1.45, specular=0.5):
+        mat = bpy.data.materials.new(name=name)
+        mat.use_nodes = True
+        if alpha < 1.0 and hasattr(mat, 'surface_render_method'):
+            mat.surface_render_method = 'BLENDED'
+        bsdf = mat.node_tree.nodes.get('Principled BSDF')
+        if bsdf:
+            bsdf.inputs['Base Color'].default_value = (rgb[0], rgb[1], rgb[2], alpha)
+            bsdf.inputs['Roughness'].default_value = roughness
+            bsdf.inputs['Metallic'].default_value = metallic
+            bsdf.inputs['Alpha'].default_value = alpha
+            if 'IOR' in bsdf.inputs:
+                bsdf.inputs['IOR'].default_value = ior
+            if 'Specular IOR Level' in bsdf.inputs:
+                bsdf.inputs['Specular IOR Level'].default_value = specular
+        return mat
+
+    PALETTE_SPECS = {
+        # Transparent glazing: see the room/furniture through real windows.
+        'glazing': ('Preview · Glazing (transparent)', (0.40, 0.68, 0.80), 0.06, 0.0, 0.28, 1.45, 0.75),
+        # Dark anodized frames, mullions, rails: crisp 3D outlines around openings.
+        'frame': ('Preview · Dark anodized frame', (0.14, 0.17, 0.21), 0.34, 0.72, 1.0, 1.45, 0.5),
+        'wall': ('Preview · Warm plaster wall', (0.89, 0.86, 0.80), 0.90, 0.0, 1.0, 1.45, 0.35),
+        'roof': ('Preview · Roof / parapet', (0.40, 0.44, 0.49), 0.78, 0.08, 1.0, 1.45, 0.4),
+        'slab': ('Preview · Concrete floor / stair', (0.70, 0.71, 0.70), 0.86, 0.0, 1.0, 1.45, 0.35),
+        'water': ('Preview · Pool water (transparent)', (0.10, 0.56, 0.68), 0.08, 0.0, 0.62, 1.33, 0.7),
+        'textile': ('Preview · Soft textile / curtain', (0.84, 0.79, 0.71), 0.95, 0.0, 1.0, 1.45, 0.25),
+        'wood': ('Preview · Timber / furniture', (0.58, 0.42, 0.28), 0.70, 0.0, 1.0, 1.45, 0.4),
+        'fixture': ('Preview · Appliance / fixture', (0.27, 0.30, 0.34), 0.36, 0.45, 1.0, 1.45, 0.55),
+        'neutral': ('Preview · Neutral element', (0.76, 0.77, 0.78), 0.82, 0.0, 1.0, 1.45, 0.4),
+    }
+    PALETTE = {k: make_preview_material(*v) for k, v in PALETTE_SPECS.items()}
+
+    # Ordered highest-priority first; only source object/parent names decide the class.
+    RULES = [
+        ('glazing', ('glass', 'glazed', 'glazing', 'sidelight', 'skylight', 'fenestration', 'window-casement', 'pane ')),
+        ('frame', ('mullion', 'aluprof', 'handrail', 'top rail', 'bottom rail', 'rail ', 'trim-', ' trim', 'frame', 'sill', 'support - metal', 'profile', 'balustrade', 'molding', 'bracket')),
+        ('water', ('pool', 'water', 'fountain', 'spa ')),
+        ('roof', ('roof', 'ceiling', 'soffit', 'canopy', 'parapet', 'awning')),
+        ('textile', ('curtain', 'blind', 'shade', 'fabric', 'upholstery', 'cushion', 'pillow', 'rug', 'carpet', 'sofa')),
+        ('fixture', ('oven', 'stove', 'refrigerator', 'fridge', 'toilet', 'sink', 'faucet', 'plasma', 'screen', 'tv', 'air terminal', 'light fixture', 'lamp')),
+        ('wood', ('bed', 'table', 'chair', 'cabinet', 'bench', 'shelf', 'desk', 'wood', 'timber', 'door')),
+        ('slab', ('floor', 'slab', 'stair', 'landing', 'column', 'beam', 'foundation', 'footing')),
+        ('wall', ('wall', 'partition', 'facade', 'cladding', 'stucco', 'plaster')),
+    ]
+
+    def classify_preview(obj):
+        text = f"{obj.name} {obj.parent.name if obj.parent else ''}".lower()
+        for category, keywords in RULES:
+            if any(k in text for k in keywords):
+                return PALETTE[category]
+        return PALETTE['neutral']
+
     for obj in bpy.context.scene.objects:
-        if obj.type == 'MESH':
-            obj.data.materials.clear()
-            obj.data.materials.append(clay)
+        if obj.type != 'MESH':
+            continue
+        # Shared mesh datablocks cannot hold different per-object preview materials.
+        if obj.data.users > 1:
+            obj.data = obj.data.copy()
+        obj.data.materials.clear()
+        obj.data.materials.append(classify_preview(obj))
 
 # Select all mesh objects for export.
 bpy.ops.object.select_all(action='DESELECT')
@@ -134,6 +192,7 @@ stats = {
     'tri_count': tri_count,
     'mat_count': mat_count,
     'tex_count': tex_count,
+    'preview_palette_applied': preview_palette_applied,
     'orig_bounds': {
         'min': [round(orig_min.x, 4), round(orig_min.y, 4), round(orig_min.z, 4)],
         'max': [round(orig_max.x, 4), round(orig_max.y, 4), round(orig_max.z, 4)],

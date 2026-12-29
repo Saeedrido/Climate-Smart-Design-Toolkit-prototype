@@ -344,12 +344,6 @@ function Scene({
     const sphere = box.getBoundingSphere(new THREE.Sphere())
     const radius = Math.max(sphere.radius, 0.001)
     const maxDim = Math.max(size.x, size.y, size.z, 0.001)
-    const persp = camera as THREE.PerspectiveCamera
-    const vFov = persp.fov * (Math.PI / 180)
-    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * (persp.aspect || 1))
-    // Fit the bounding sphere inside the narrower field of view (portrait or landscape).
-    const fitDist = radius / Math.sin(Math.min(vFov, hFov) / 2)
-    const distance = Math.max(maxDim * 1.35, fitDist * 1.08)
 
     // Camera presets for uploaded model (relative to actual model center/size)
     const dirs: Record<CameraPreset, THREE.Vector3> = {
@@ -359,6 +353,31 @@ function Scene({
       top: new THREE.Vector3(0.0001, 1, 0.0001).normalize(),
     }
     const dir = dirs[preset] || dirs.iso
+
+    // Fit the 8 actual bounding-box corners (not the much larger bounding
+    // sphere, which frames a wide flat house far too small) into the viewport.
+    const persp = camera as THREE.PerspectiveCamera
+    const vFov = persp.fov * (Math.PI / 180)
+    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * (persp.aspect || 1))
+    const tanV = Math.tan(vFov / 2) * 0.82
+    const tanH = Math.tan(hFov / 2) * 0.82
+    const forward = dir.clone().negate()
+    const worldUp = Math.abs(dir.y) > 0.98 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0)
+    const right = new THREE.Vector3().crossVectors(worldUp, forward).normalize()
+    const up = new THREE.Vector3().crossVectors(forward, right).normalize()
+    let distance = maxDim * 0.6
+    const corner = new THREE.Vector3()
+    for (const sx of [box.min.x, box.max.x]) {
+      for (const sy of [box.min.y, box.max.y]) {
+        for (const sz of [box.min.z, box.max.z]) {
+          corner.set(sx, sy, sz).sub(center)
+          const x = Math.abs(corner.dot(right))
+          const y = Math.abs(corner.dot(up))
+          const z = corner.dot(dir)
+          distance = Math.max(distance, x / tanH + z, y / tanV + z)
+        }
+      }
+    }
     const nextPos = center.clone().addScaledVector(dir, distance)
     camera.position.copy(nextPos)
     camera.near = Math.max(0.01, distance / 500)
@@ -490,11 +509,13 @@ function Scene({
           Procedural fog would completely hide them until the user zooms in. */}
       <fog attach="fog" args={['#eaf0f5', hasUploadedModel ? 1000 : span * 3.2, hasUploadedModel ? 5000 : span * 7]} />
 
-      <ambientLight intensity={effectiveMode === 'solar' ? 0.35 : 0.85} />
-      <hemisphereLight args={['#e8f2ff', '#b8b0a2', 0.55]} />
+      {/* Architectural lighting: lower ambient + sun key + cool sky fill gives
+          real 3D depth on uploaded geometry instead of a flat white silhouette. */}
+      <ambientLight intensity={effectiveMode === 'solar' ? 0.25 : hasUploadedModel ? 0.42 : 0.85} />
+      <hemisphereLight args={['#e8f2ff', '#b8b0a2', hasUploadedModel ? 0.42 : 0.55]} />
       <directionalLight
         position={sunPos}
-        intensity={sun.intensity * (effectiveMode === 'solar' ? 1.25 : 1)}
+        intensity={sun.intensity * (effectiveMode === 'solar' ? 1.25 : hasUploadedModel ? 1.35 : 1)}
         color={timeOfDay === 'evening' ? '#ffb074' : timeOfDay === 'morning' ? '#fff0cb' : '#fffaf0'}
         castShadow={!hasUploadedModel}
         shadow-mapSize-width={hasUploadedModel ? 512 : 1024}
@@ -507,14 +528,15 @@ function Scene({
         shadow-camera-far={span * 8}
         shadow-bias={-0.0003}
       />
-      {!hasUploadedModel && (
-        <Suspense fallback={null}>
-          <Environment resolution={64}>
-            <Lightformer form="rect" intensity={1.2} color="#ffffff" position={[0, 12, 0]} scale={[20, 20, 1]} />
-            <Lightformer form="ring" intensity={0.6} color="#dce8f6" position={[10, 6, -10]} scale={10} />
-          </Environment>
-        </Suspense>
+      {hasUploadedModel && (
+        <directionalLight position={[-sunPos[0] * 0.7, sunPos[1] * 0.6 + 10, -sunPos[2] * 0.7]} intensity={0.42} color="#cfe2f7" />
       )}
+      <Suspense fallback={null}>
+        <Environment resolution={hasUploadedModel ? 32 : 64}>
+          <Lightformer form="rect" intensity={1.2} color="#ffffff" position={[0, 12, 0]} scale={[20, 20, 1]} />
+          <Lightformer form="ring" intensity={0.6} color="#dce8f6" position={[10, 6, -10]} scale={10} />
+        </Environment>
+      </Suspense>
 
       {/* Site ground */}
       {!hasUploadedModel && (
@@ -713,6 +735,7 @@ export function BuildingViewer({
   } | null>(null)
   const [wireframeMode, setWireframeMode] = useState(false)
   const [showBoundingBox, setShowBoundingBox] = useState(false)
+  const [hasSemanticPreview, setHasSemanticPreview] = useState(false)
   const bboxHelperRef = useRef<THREE.Box3Helper | null>(null)
 
   // Refs to avoid re-render loops when onLoad callbacks change
@@ -726,6 +749,7 @@ export function BuildingViewer({
     setUploadedModelReady(false)
     setModelStats(null)
     setForceDiagnosticMaterial(false)
+    setHasSemanticPreview(false)
     setUseFallbackSource(false)
     const prev = uploadedModelGroupRef.current
     if (prev) disposeGroup(prev)
@@ -873,7 +897,14 @@ export function BuildingViewer({
     const size = box.getSize(new THREE.Vector3())
     const center = box.getCenter(new THREE.Vector3())
     let meshCount = 0
-    group.traverse((c) => { if (c instanceof THREE.Mesh) meshCount++ })
+    let previewPalette = false
+    group.traverse((c) => {
+      if (!(c instanceof THREE.Mesh)) return
+      meshCount++
+      const mats = Array.isArray(c.material) ? c.material : [c.material]
+      if (mats.some((m: any) => (m?.name || '').startsWith('Preview ·'))) previewPalette = true
+    })
+    setHasSemanticPreview(previewPalette)
     const dims = [size.x, size.y, size.z]
     const sorted = [...dims].sort((a, b) => a - b)
     const smallest = sorted[0]
@@ -944,9 +975,9 @@ export function BuildingViewer({
     <div className={`relative w-full h-full bg-[#eaf0f5] overflow-hidden ${className}`}>
       <Canvas
         shadows={!modelUrl}
-        dpr={modelUrl ? 1 : [1, 1.75]}
+        dpr={modelUrl ? [1, 1.5] : [1, 1.75]}
         camera={{ position: [18, 13, 19], fov: 40, near: 0.1, far: 200 }}
-        gl={{ antialias: !modelUrl, preserveDrawingBuffer: false, powerPreference: modelUrl ? 'low-power' : 'high-performance' }}
+        gl={{ antialias: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping
           gl.toneMappingExposure = 1.08
@@ -1168,6 +1199,14 @@ export function BuildingViewer({
               >
                 {forceDiagnosticMaterial ? 'Diagnostic material: ON' : 'Diagnostic material'}
               </button>
+            )}
+            {hasSemanticPreview && (
+              <span
+                className="text-[10px] text-neutral-500"
+                title="The source file had no materials or textures. Colours are a preview derived from real object names: transparent glazing, dark frames/mullions, plaster walls, concrete slabs."
+              >
+                Preview palette from object names
+              </span>
             )}
             {modelStats && <span className="text-neutral-500">{modelStats.meshes} meshes</span>}
           </div>
