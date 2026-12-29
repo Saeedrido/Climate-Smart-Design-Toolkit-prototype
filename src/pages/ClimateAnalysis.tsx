@@ -57,6 +57,10 @@ const MODES: { key: ViewerMode | 'cooling'; label: string; icon: React.Component
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const TIMES: TimeOfDay[] = ['morning', 'midday', 'afternoon', 'evening']
 
+function capitalize(str: string): string {
+  return str.charAt(0).toUpperCase() + str.slice(1)
+}
+
 export default function ClimateAnalysis() {
   const { projects, activeProject, setActiveProject } = useProject()
   const {
@@ -569,13 +573,31 @@ export default function ClimateAnalysis() {
             {/* Contextual overlays & legends below the canvas */}
             {completed && activeMode === 'heat' && (
               <div className="px-5 py-3 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="text-[11px] font-medium text-neutral-600">Surface Temperature</span>
-                  <div
-                    className="h-3 w-56 rounded-full border border-neutral-200"
-                    style={{ background: `linear-gradient(to right, ${THERMAL_STOPS.map((s) => s.hex).join(', ')})` }}
-                  />
-                  <span className="text-[11px] text-neutral-500">24°C → 46°C</span>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-3">
+                    <span className="text-[11px] font-medium text-neutral-600">Surface Temperature</span>
+                    <div
+                      className="h-3 w-56 rounded-full border border-neutral-200"
+                      style={{ background: `linear-gradient(to right, ${THERMAL_STOPS.map((s) => s.hex).join(', ')})` }}
+                    />
+                    <span className="text-[11px] text-neutral-500">24°C → 46°C</span>
+                  </div>
+                  <div className="grid grid-cols-7 gap-1 text-[9px]">
+                    {THERMAL_STOPS.map((stop, i) => {
+                      const temp = 24 + (stop.value * 22)
+                      const good =
+                        stop.value <= 0.35 ? 'Good' : stop.value === 0.5 ? 'Okay' : 'Bad'
+                      const goodColor =
+                        stop.value <= 0.35 ? 'text-emerald-600' : stop.value === 0.5 ? 'text-amber-600' : 'text-red-600'
+                      return (
+                        <div key={i} className="flex flex-col items-center gap-0.5">
+                          <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: stop.hex }} />
+                          <span className={`${goodColor} font-medium leading-none`}>{good}</span>
+                          <span className="text-neutral-400 leading-none">{temp.toFixed(0)}°C</span>
+                        </div>
+                      )
+                    })}
+                  </div>
                 </div>
                 <span className="text-[11px] text-neutral-500">Click any facade, roof or balcony to inspect its simulated temperature</span>
               </div>
@@ -583,13 +605,30 @@ export default function ClimateAnalysis() {
 
             {completed && activeMode === 'solar' && (
               <div className="px-5 py-3 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="text-[11px] font-medium text-neutral-600">Solar Exposure</span>
-                  <div
-                    className="h-3 w-48 rounded-full border border-neutral-200"
-                    style={{ background: 'linear-gradient(to right, #2c7bb6, #abd9e9, #ffffbf, #fdae61, #d7191c)' }}
-                  />
-                  <span className="text-[11px] text-neutral-500">Low → Intense</span>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-3">
+                    <span className="text-[11px] font-medium text-neutral-600">Solar Exposure</span>
+                    <div
+                      className="h-3 w-48 rounded-full border border-neutral-200"
+                      style={{ background: 'linear-gradient(to right, #2c7bb6, #abd9e9, #ffffbf, #fdae61, #d7191c)' }}
+                    />
+                    <span className="text-[11px] text-neutral-500">Low → Intense</span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1 text-[9px]">
+                    {[
+                      { label: 'Low', good: 'Good', color: 'text-emerald-600', hex: '#2c7bb6' },
+                      { label: 'Low–Mod', good: 'Good', color: 'text-emerald-600', hex: '#abd9e9' },
+                      { label: 'Moderate', good: 'Okay', color: 'text-amber-600', hex: '#ffffbf' },
+                      { label: 'Strong', good: 'Bad', color: 'text-red-600', hex: '#fdae61' },
+                      { label: 'Intense', good: 'Bad', color: 'text-red-600', hex: '#d7191c' },
+                    ].map((s, i) => (
+                      <div key={i} className="flex flex-col items-center gap-0.5">
+                        <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: s.hex }} />
+                        <span className={`${s.color} font-medium leading-none`}>{s.good}</span>
+                        <span className="text-neutral-400 leading-none">{s.label}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
                 <div className="flex items-center gap-1">
                   {TIMES.map((t) => (
@@ -605,6 +644,56 @@ export default function ClimateAnalysis() {
                     </button>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {/* Per-side recommendations — what to use on each side and why */}
+            {completed && (activeMode === 'heat' || activeMode === 'solar') && heatResult && (
+              <div className="px-5 py-3 border-t border-neutral-200">
+                <h3 className="text-[10px] font-semibold text-navy-900 mb-2.5 uppercase tracking-tight">
+                  Per-Side Advice — {activeMode === 'heat' ? 'Heat' : 'Solar'}
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                  {['north', 'east', 'south', 'west', 'roof'].map((orientation) => {
+                    const surface = heatResult.surfaces.find(
+                      (s) => s.orientation === orientation && (orientation === 'roof' ? s.id === 'roof-main' : s.id.startsWith(`facade-${orientation}-f0`)),
+                    )
+                    const temp = surface?.temperature?.toFixed(0) ?? '—'
+                    const exposure = surface?.exposureLevel ?? 'low'
+                    const factor = surface?.contributingFactor ?? 'No simulated data for this side.'
+                    const improvement = surface?.suggestedImprovement ?? 'Maintain current design.'
+
+                    const exposureColor =
+                      exposure === 'extreme' ? 'text-red-600' :
+                      exposure === 'high' ? 'text-orange-600' :
+                      exposure === 'moderate' ? 'text-amber-600' : 'text-emerald-600'
+
+                    return (
+                      <div
+                        key={orientation}
+                        className="rounded-lg border border-neutral-200 bg-white/60 p-2"
+                      >
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span className="text-[9px] font-semibold text-neutral-600 capitalize">{orientation}</span>
+                          <span className={`text-[9px] font-medium ${exposureColor}`}>{exposure}</span>
+                        </div>
+                        <div className="w-2 h-2 rounded-full shrink-0 mb-1.5" style={{ backgroundColor: surface ? temperatureToHex(surface.temperature) : '#e5e7eb' }} />
+                        <div className="text-[9px] text-neutral-500 mb-1.5">
+                          {activeMode === 'heat' ? `${temp}°C` : `Surface: ${capitalize(orientation)}`}
+                        </div>
+                        <div className="text-[8px] text-neutral-700 leading-tight mb-1.5">
+                          <strong className="text-navy-900">Use:</strong> {improvement}
+                        </div>
+                        <div className="text-[8px] text-neutral-500 italic leading-tight">
+                          <strong className="text-navy-900">Why:</strong> {factor}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+                <p className="mt-2 text-[9px] text-neutral-500">
+                  Colours and values are simulated demonstration data — use them as a design guide, not a validated measurement.
+                </p>
               </div>
             )}
 
