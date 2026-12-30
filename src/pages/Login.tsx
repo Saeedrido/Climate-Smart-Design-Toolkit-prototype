@@ -35,7 +35,7 @@ export default function Login() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#0b1424]">
+    <div className="relative min-h-screen overflow-hidden bg-[#f8fafc]">
       {/* Full-page skyscraper background */}
       <div className="absolute inset-0 z-0">
         <AnimatedBuilding />
@@ -45,18 +45,18 @@ export default function Login() {
       <div className="relative z-10 min-h-screen flex items-center justify-center px-6 py-12">
         <div className="w-full max-w-md">
           <div className="mb-8 flex items-center justify-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-navy-900 flex items-center justify-center text-white shadow-lg shadow-black/20">
+            <div className="w-10 h-10 rounded-xl bg-navy-900 flex items-center justify-center text-white shadow-sm">
               <Building2 className="w-5 h-5" />
             </div>
             <div className="text-left">
-              <span className="block text-base font-semibold text-white tracking-tight leading-none">
-                Climate<span className="text-white/75">Smart</span>
+              <span className="block text-base font-semibold text-navy-900 tracking-tight leading-none">
+                Climate<span className="text-navy-900/70">Smart</span>
               </span>
-              <span className="block text-[11px] text-white/60 mt-1 tracking-wide">Design Toolkit</span>
+              <span className="block text-[11px] text-neutral-500 mt-1 tracking-wide">Design Toolkit</span>
             </div>
           </div>
 
-          <Card className="overflow-hidden shadow-[0_30px_90px_-20px_rgba(0,0,0,0.6)] border border-white/20 bg-white/95 backdrop-blur-md">
+          <Card className="overflow-hidden shadow-[0_18px_60px_-20px_rgba(15,23,42,0.20)] border border-neutral-200 bg-white">
             <CardHeader className="pb-2 pt-8 px-8 text-center">
               <p className="text-[11px] font-semibold tracking-[0.18em] uppercase text-neutral-400 mb-3">Welcome back</p>
               <CardTitle className="text-2xl text-navy-900 tracking-tight">Sign in to your workspace</CardTitle>
