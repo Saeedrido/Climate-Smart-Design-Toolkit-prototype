@@ -40,399 +40,158 @@
   }
 }
 
-/* Animated building — login page left panel */
-@keyframes panePushPull {
-  0% {
-    transform: scale(1);
-    filter: brightness(1);
-  }
-  50% {
-    transform: scale(1.07);
-    filter: brightness(1.15);
-  }
-  100% {
-    transform: scale(1);
-    filter: brightness(1);
-  }
-}
-
-@keyframes buildingFloat {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-12px);
-  }
-}
-
-@keyframes lightSweep {
-  0% {
-    transform: translateX(-120px) translateY(-120px) rotate(-20deg);
-    opacity: 0;
-  }
-  20% {
-    opacity: 0.35;
-  }
-  80% {
-    opacity: 0.35;
-  }
-  100% {
-    transform: translateX(520px) translateY(260px) rotate(-20deg);
-    opacity: 0;
-  }
-}
-
-.animate-building {
-  animation: buildingFloat 8s ease-in-out infinite;
-}
-
-.glass-pane {
-  transform-origin: center;
-  will-change: transform, filter;
-}
-
-.animate-sweep {
-  animation: lightSweep 10s ease-in-out infinite;
-}
-
-/* Respect prefers-reduced-motion */
-@media (prefers-reduced-motion: reduce) {
-  .animate-building,
-  .animate-building .glass-pane,
-  .animate-sweep {
-    animation: none !important;
-  }
-}
-
-
-/* ===== Login showcase (real-photo skyscraper, cinematic motion) ===== */
+/* ===== Login showcase — full-width real skyscraper background =====
+   Navy-tinted architectural photograph with gentle life-like motion:
+   vertical float, slow roll/sway, and a moving glass-light shine.
+   The photo covers 100% of the viewport (no centered strip / blank sides). */
 .login-showcase {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  min-height: 100%;
-  overflow: hidden;
-  background: #070b12;
-  isolation: isolate;
-}
-.login-showcase--bg { position: absolute; inset: 0; width: 100%; height: 100%; background: #0a101a; }
-.login-showcase__float--bg { padding: 0; display: block; }
-.login-showcase__sway--bg { width: 100%; height: 100%; transform-origin: 60% 70%; }
-.login-showcase__media { position: absolute; inset: -4%; width: 108%; height: 108%; }
-.login-showcase__image--bg { filter: saturate(0.55) brightness(0.62) contrast(1.1); transform: scale(1.02); object-position: center 40%; }
-.login-showcase__overlay--full { inset: 0; background: linear-gradient(100deg, rgba(6,10,18,0.72) 0%, rgba(6,10,18,0.52) 35%, rgba(6,10,18,0.28) 70%, rgba(6,10,18,0.40) 100%); }
-.login-showcase__overlay--left-fade { inset: 0; background: radial-gradient(ellipse 70% 80% at 20% 50%, rgba(8,14,24,0.55) 0%, rgba(8,14,24,0.0) 70%); }
-.login-showcase__badge--right { top: 32px; right: 36px; left: auto; }
-.login-showcase__pill--right { bottom: 32px; right: 36px; left: auto; }
-.login-showcase__copy--right { left: auto; right: 48px; bottom: 90px; text-align: right; max-width: 520px; }
-.login-showcase__copy--right .login-showcase__eyebrow { justify-content: flex-end; }
-.login-showcase__copy--right .login-showcase__eyebrow::before { display: none; }
-.login-showcase__copy--right .login-showcase__eyebrow::after { content: ''; width: 28px; height: 1px; background: rgba(170, 200, 235, 0.6); }
-.login-showcase__copy--right .login-showcase__sub { margin-left: auto; }
-
-.login-showcase__sky {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(ellipse 80% 60% at 60% 20%, #1a2a44 0%, transparent 70%),
-    radial-gradient(ellipse 60% 50% at 30% 70%, #122033 0%, transparent 70%),
-    linear-gradient(180deg, #0b1422 0%, #080d16 45%, #05080e 100%);
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b1424;
+  isolation: isolate;
 }
 
 .login-showcase__glow {
   position: absolute;
   border-radius: 999px;
-  filter: blur(40px);
+  filter: blur(48px);
   pointer-events: none;
+  z-index: 1;
 }
 .login-showcase__glow--a {
-  width: 420px;
-  height: 420px;
-  top: 8%;
-  right: 5%;
-  background: radial-gradient(circle, rgba(120, 170, 255, 0.28) 0%, rgba(120, 170, 255, 0) 70%);
-  animation: glowPulse 8s ease-in-out infinite;
+  width: 600px;
+  height: 600px;
+  top: 4%;
+  right: 6%;
+  background: radial-gradient(circle, rgba(96, 155, 230, 0.22) 0%, rgba(96, 155, 230, 0) 70%);
+  animation: glowPulse 9s ease-in-out infinite;
 }
 .login-showcase__glow--b {
-  width: 320px;
-  height: 320px;
-  bottom: 15%;
-  left: 10%;
-  background: radial-gradient(circle, rgba(255, 210, 140, 0.12) 0%, rgba(255, 210, 140, 0) 70%);
-  animation: glowPulse 10s ease-in-out infinite 2s;
+  width: 480px;
+  height: 480px;
+  bottom: 6%;
+  left: 6%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.12) 0%, rgba(56, 189, 248, 0) 70%);
+  animation: glowPulse 11s ease-in-out infinite 2s;
 }
 
 .login-showcase__float {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 48px 40px 120px 40px;
-  animation: towerFloat 7.5s ease-in-out infinite;
+  animation: towerFloat 8s ease-in-out infinite;
   will-change: transform;
 }
 .login-showcase__sway {
-  width: min(78%, 560px);
-  height: 82%;
-  animation: towerSway 11s ease-in-out infinite;
-  transform-origin: 50% 85%;
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 80%;
+  animation: towerSway 12s ease-in-out infinite;
   will-change: transform;
 }
-
-.login-showcase__frame {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  border-radius: 10px;
+/* Oversized by 6% so motion never exposes edges */
+.login-showcase__media {
+  position: absolute;
+  inset: -3%;
+  width: 106%;
+  height: 106%;
   overflow: hidden;
-  box-shadow:
-    0 30px 80px -20px rgba(0, 0, 0, 0.7),
-    0 8px 24px -8px rgba(0, 0, 0, 0.5),
-    0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 0 120px -30px rgba(100, 160, 255, 0.25);
-  transform: perspective(1400px) rotateY(-4deg) rotateX(1.5deg);
-  background: #0d1520;
 }
-
 .login-showcase__image {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 35%;
-  display: block;
-  filter: saturate(0.72) brightness(0.82) contrast(1.08);
-  transform: scale(1.03);
+  object-position: center 45%;
+  filter: saturate(0.45) brightness(0.70) contrast(1.08);
 }
 
-/* Moving light/shine across the glass facade */
+/* Moving light sheen across the glass facade */
 .login-showcase__shine {
   position: absolute;
   top: -20%;
-  left: -60%;
-  width: 45%;
+  left: -55%;
+  width: 32%;
   height: 160%;
   background: linear-gradient(
     105deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.0) 35%,
-    rgba(200, 225, 255, 0.18) 45%,
-    rgba(255, 255, 255, 0.32) 50%,
-    rgba(200, 225, 255, 0.16) 55%,
-    rgba(255, 255, 255, 0.0) 65%,
+    rgba(255, 255, 255, 0) 35%,
+    rgba(190, 220, 255, 0.10) 45%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(190, 220, 255, 0.10) 55%,
+    rgba(255, 255, 255, 0) 65%,
     transparent 100%
   );
   transform: skewX(-18deg) translateX(0);
-  animation: shineSweep 8s ease-in-out infinite;
+  animation: shineSweep 9s ease-in-out infinite;
   mix-blend-mode: screen;
   pointer-events: none;
 }
 .login-showcase__shine--soft {
-  width: 70%;
-  left: -80%;
+  width: 50%;
+  left: -70%;
   background: linear-gradient(
     105deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.0) 40%,
-    rgba(180, 210, 255, 0.08) 48%,
-    rgba(255, 255, 255, 0.12) 50%,
-    rgba(180, 210, 255, 0.08) 52%,
-    rgba(255, 255, 255, 0.0) 60%,
+    rgba(255, 255, 255, 0) 40%,
+    rgba(170, 210, 255, 0.06) 48%,
+    rgba(255, 255, 255, 0.10) 50%,
+    rgba(170, 210, 255, 0.06) 52%,
+    rgba(255, 255, 255, 0) 60%,
     transparent 100%
   );
-  animation: shineSweep 11s ease-in-out infinite 1.5s;
+  animation: shineSweep 12s ease-in-out infinite 2s;
 }
 
+/* Navy architectural tint + fine blueprint grid to match the ClimateSmart palette */
 .login-showcase__overlay {
   position: absolute;
+  inset: 0;
   pointer-events: none;
 }
-.login-showcase__overlay--top {
-  inset: 0;
-  background: linear-gradient(180deg, rgba(10, 18, 32, 0.45) 0%, rgba(10, 18, 32, 0.0) 28%);
+.login-showcase__overlay--full {
+  z-index: 3;
+  background:
+    linear-gradient(180deg, rgba(15, 23, 42, 0.48) 0%, rgba(15, 23, 42, 0.20) 40%, rgba(8, 12, 20, 0.56) 100%),
+    linear-gradient(90deg, rgba(8, 12, 20, 0.32) 0%, rgba(8, 12, 20, 0.08) 45%, rgba(8, 12, 20, 0.32) 100%),
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: auto, auto, 64px 64px, 64px 64px;
 }
 .login-showcase__overlay--bottom {
-  inset: 0;
-  background: linear-gradient(0deg, rgba(6, 10, 18, 0.75) 0%, rgba(6, 10, 18, 0.1) 35%, rgba(6, 10, 18, 0.0) 55%);
-}
-.login-showcase__overlay--left {
-  inset: 0;
-  background: linear-gradient(90deg, rgba(7, 11, 18, 0.35) 0%, rgba(7, 11, 18, 0.0) 25%);
+  z-index: 4;
+  background: linear-gradient(0deg, rgba(8, 12, 20, 0.42) 0%, rgba(8, 12, 20, 0) 30%);
 }
 
-/* Badge on the building */
-.login-showcase__badge {
-  position: absolute;
-  top: 28px;
-  left: 28px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 16px 10px 10px;
-  background: rgba(10, 16, 28, 0.45);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-  color: #fff;
-}
-.login-showcase__badge-mark {
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
-  background: linear-gradient(135deg, #d7e6ff 0%, #7fa7d9 100%);
-  box-shadow: 0 0 18px rgba(140, 185, 255, 0.45);
-}
-.login-showcase__badge-name {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #f3f7fb;
-  margin: 0;
-  line-height: 1.2;
-}
-.login-showcase__badge-sub {
-  font-size: 10px;
-  color: rgba(220, 232, 245, 0.72);
-  margin: 2px 0 0;
-  letter-spacing: 0.02em;
-}
-
-.login-showcase__pill {
-  position: absolute;
-  bottom: 28px;
-  left: 28px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  background: rgba(10, 16, 28, 0.4);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
-  color: rgba(235, 242, 250, 0.9);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-}
-.login-showcase__pill-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #7dd9a8;
-  box-shadow: 0 0 0 4px rgba(125, 217, 168, 0.15);
-  animation: dotPulse 2.4s ease-in-out infinite;
-}
-
-/* Headline copy over the image */
-.login-showcase__copy {
-  position: absolute;
-  left: 40px;
-  right: 40px;
-  bottom: 44px;
-  z-index: 5;
-  max-width: 520px;
-  pointer-events: none;
-}
-.login-showcase__eyebrow {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: rgba(170, 200, 235, 0.85);
-  margin: 0 0 14px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.login-showcase__eyebrow::before {
-  content: '';
-  width: 28px;
-  height: 1px;
-  background: rgba(170, 200, 235, 0.6);
-}
-.login-showcase__headline {
-  font-size: clamp(28px, 3.6vw, 46px);
-  line-height: 1.12;
-  font-weight: 700;
-  color: #f4f8fc;
-  margin: 0 0 14px;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
-.login-showcase__headline-accent {
-  color: #a9c8f0;
-}
-.login-showcase__sub {
-  font-size: 14px;
-  line-height: 1.7;
-  color: rgba(210, 224, 240, 0.72);
-  margin: 0;
-  max-width: 400px;
-}
-
-/* Motion */
 @keyframes towerFloat {
   0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-18px); }
+  50% { transform: translateY(-14px); }
 }
 @keyframes towerSway {
-  0%, 100% { transform: rotate(-0.6deg) translateX(0px); }
-  25% { transform: rotate(0.4deg) translateX(4px); }
-  50% { transform: rotate(0.7deg) translateX(0px); }
-  75% { transform: rotate(-0.3deg) translateX(-4px); }
+  0%, 100% { transform: rotate(-0.5deg) translateX(0px); }
+  25% { transform: rotate(0.3deg) translateX(5px); }
+  50% { transform: rotate(0.6deg) translateX(0px); }
+  75% { transform: rotate(-0.25deg) translateX(-5px); }
 }
 @keyframes shineSweep {
   0% { transform: skewX(-18deg) translateX(0); opacity: 0; }
   10% { opacity: 1; }
-  55% { transform: skewX(-18deg) translateX(320%); opacity: 1; }
-  70%, 100% { transform: skewX(-18deg) translateX(320%); opacity: 0; }
+  60% { transform: skewX(-18deg) translateX(520%); opacity: 1; }
+  75%, 100% { transform: skewX(-18deg) translateX(520%); opacity: 0; }
 }
 @keyframes glowPulse {
   0%, 100% { opacity: 0.6; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.08); }
-}
-@keyframes dotPulse {
-  0%, 100% { box-shadow: 0 0 0 4px rgba(125, 217, 168, 0.15); opacity: 1; }
-  50% { box-shadow: 0 0 0 7px rgba(125, 217, 168, 0.08); opacity: 0.7; }
+  50% { opacity: 1; transform: scale(1.06); }
 }
 
-@media (max-width: 1023px) {
-  .login-showcase__float { padding: 28px 24px 60px; }
-  .login-showcase__sway { width: min(86%, 520px); height: 78%; }
-  .login-showcase__copy { left: 24px; right: 24px; bottom: 24px; }
-  .login-showcase__headline { font-size: 28px; }
-  .login-showcase__sub { font-size: 13px; display: none; }
-  .login-showcase__badge { top: 18px; left: 18px; }
-  .login-showcase__pill { bottom: 18px; left: 18px; }
-  .login-showcase__float--bg { padding: 0; }
-  .login-showcase__sway--bg { width: 100%; height: 100%; }
-  .login-showcase__copy--right { left: 24px; right: 24px; text-align: left; bottom: 24px; }
-  .login-showcase__copy--right .login-showcase__eyebrow { justify-content: flex-start; }
-  .login-showcase__copy--right .login-showcase__eyebrow::after { display: none; }
-  .login-showcase__copy--right .login-showcase__eyebrow::before { display: inline-block; }
-  .login-showcase__copy--right .login-showcase__sub { margin-left: 0; }
-  .login-showcase__badge--right { right: 18px; left: auto; top: 18px; }
-  .login-showcase__pill--right { right: 18px; left: auto; bottom: auto; top: 74px; }
-}
-@media (max-width: 640px) {
-  .login-showcase__float { padding: 20px 18px 50px; }
-  .login-showcase__sway { width: 92%; height: 75%; transform-origin: 50% 85%; }
-  .login-showcase__frame { transform: perspective(1000px) rotateY(-2deg) rotateX(1deg); }
-  .login-showcase__headline { font-size: 22px; }
-  .login-showcase__eyebrow { margin-bottom: 10px; font-size: 10px; }
-  .login-showcase__float--bg { padding: 0; }
-  .login-showcase__sway--bg { width: 100%; height: 100%; }
-}
 @media (prefers-reduced-motion: reduce) {
   .login-showcase__float,
   .login-showcase__sway,
   .login-showcase__shine,
-  .login-showcase__glow,
-  .login-showcase__pill-dot {
+  .login-showcase__glow {
     animation: none !important;
   }
 }

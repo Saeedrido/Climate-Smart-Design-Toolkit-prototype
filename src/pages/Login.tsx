@@ -35,7 +35,7 @@ export default function Login() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#0a101a]">
+    <div className="relative min-h-screen overflow-hidden bg-[#0b1424]">
       {/* Full-page skyscraper background */}
       <div className="absolute inset-0 z-0">
         <AnimatedBuilding />

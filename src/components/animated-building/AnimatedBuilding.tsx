@@ -3,7 +3,7 @@
 // gentle vertical float, slow sway/roll, and a moving light shine.
 
 const SKY_SCRAPER_URL =
-  'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=80'
+  'https://images.unsplash.com/photo-1486325212027-8081e485255e?auto=format&fit=crop&w=2400&q=80'
 
 export function AnimatedBuilding() {
   return (
