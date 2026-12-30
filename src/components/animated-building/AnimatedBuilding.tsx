@@ -1,149 +1,67 @@
-// Animated glass-and-steel skyscraper for the login page's left panel.
-// Individual glass panes extrude outward in a sequential wave (push/pull),
-// while the whole structure gently bobs up and down.
-// Only transform/opacity properties are animated for 60fps performance.
-// Respects prefers-reduced-motion.
-import { useEffect, useState } from 'react'
+// Real-photo skyscraper showcase for the login page.
+// Uses a real architectural photograph (Unsplash) with subtle motion to feel alive:
+// gentle vertical float, slow sway/roll, and a moving light shine.
+// No fake 3D — just a real image with restrained cinematic motion.
+
+const SKY_SCRAPER_URL =
+  'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1600&q=80'
 
 export function AnimatedBuilding() {
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
-
-  const paneCount = 24
-  const floorCount = 12
-  const paneWidth = 22
-  const paneHeight = 28
-  const gap = 4
-
-  const baseX = 140
-  const baseY = 420
-
   return (
-    <svg
-      className="absolute inset-0 w-full h-full overflow-hidden"
-      viewBox="0 0 480 900"
-      preserveAspectRatio="none"
-      style={{ overflow: 'visible' }}
-    >
-      <defs>
-        <filter id="paneGlow" x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="6" result="blur" />
-          <feComposite in="SourceGraphic" in2="blur" operator="over" />
-        </filter>
-      </defs>
+    <div className="login-showcase" aria-hidden="true">
+      {/* Ambient sky / glow behind the building */}
+      <div className="login-showcase__sky" />
+      <div className="login-showcase__glow login-showcase__glow--a" />
+      <div className="login-showcase__glow login-showcase__glow--b" />
 
-      {/* Sky gradient background for left panel */}
-      <rect width="480" height="900" fill="#080c14" />
-      <defs>
-        <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#0f172a" />
-          <stop offset="60%" stopColor="#080c14" />
-          <stop offset="100%" stopColor="#05070a" />
-        </linearGradient>
-      </defs>
-      <rect width="480" height="900" fill="url(#skyGrad)" opacity={0.85} />
+      {/* Moving building frame */}
+      <div className="login-showcase__float">
+        <div className="login-showcase__sway">
+          <figure className="login-showcase__frame">
+            <img
+              src={SKY_SCRAPER_URL}
+              alt="Modern glass skyscraper"
+              className="login-showcase__image"
+              loading="eager"
+              decoding="async"
+            />
+            {/* Glass sheen / shine sweep */}
+            <div className="login-showcase__shine" />
+            <div className="login-showcase__shine login-showcase__shine--soft" />
+            {/* Depth overlays so it blends into the page */}
+            <div className="login-showcase__overlay login-showcase__overlay--top" />
+            <div className="login-showcase__overlay login-showcase__overlay--bottom" />
+            <div className="login-showcase__overlay login-showcase__overlay--left" />
 
-      {/* Distant faint city silhouette */}
-      <rect x={20} y={620} width={120} height={120} fill="#030507" opacity={0.4} />
-      <rect x={160} y={680} width={100} height={60} fill="#030507" opacity={0.3} />
-      <rect x={280} y={700} width={140} height={40} fill="#030507" opacity={0.25} />
-      <rect x={340} y={740} width={100} height={20} fill="#030507" opacity={0.2} />
+            {/* Company badge */}
+            <div className="login-showcase__badge">
+              <div className="login-showcase__badge-mark" />
+              <div>
+                <p className="login-showcase__badge-name">Apex Tower</p>
+                <p className="login-showcase__badge-sub">Climate-Smart Architecture</p>
+              </div>
+            </div>
 
-      {/* Steel frame structure */}
-      <g stroke="#1e293b" strokeWidth="2" fill="none" opacity={0.6}>
-        <line x1={baseX} y1={baseY} x2={baseX + 120} y2={baseY - 320} />
-        <line x1={baseX} y1={baseY} x2={baseX + 140} y2={baseY - 280} />
-        <line x1={baseX + 140} y1={baseY - 280} x2={baseX + 260} y2={baseY - 560} />
-        <line x1={baseX + 260} y1={baseY - 560} x2={baseX + 280} y2={baseY - 520} />
-      </g>
+            {/* Live status pill */}
+            <div className="login-showcase__pill">
+              <span className="login-showcase__pill-dot" />
+              Live building environment
+            </div>
+          </figure>
+        </div>
+      </div>
 
-      {/* Animated glass facade */}
-      <g
-        transform={`translate(${baseX}, ${baseY}) scale(0.85)`}
-        className="animate-building"
-      >
-        {Array.from({ length: floorCount }).map((_, f) => {
-          const floorY = -f * (paneHeight + gap)
-          return (
-            <g key={f}>
-              {Array.from({ length: paneCount }).map((_, p) => {
-                const paneX = p * (paneWidth + gap)
-                const delay = p * 0.05 + f * 0.025
-                return (
-                  <rect
-                    key={p}
-                    x={paneX}
-                    y={floorY}
-                    width={paneWidth}
-                    height={paneHeight}
-                    rx={2}
-                    fill="#334155"
-                    stroke="#475569"
-                    strokeWidth={1}
-                    className="glass-pane"
-                    style={
-                      mounted
-                        ? {
-                            animation: `panePushPull 5s ease-in-out ${delay}s infinite alternate`,
-                          }
-                        : { animation: 'none' }
-                    }
-                  />
-                )
-              })}
-            </g>
-          )
-        })}
-      </g>
-
-      {/* Roof / crown */}
-      <rect
-        x={baseX + 20}
-        y={baseY - floorCount * (paneHeight + gap) - 40}
-        width={240}
-        height={16}
-        fill="#0f172a"
-        opacity={0.9}
-      />
-      <rect
-        x={baseX + 60}
-        y={baseY - floorCount * (paneHeight + gap) - 32}
-        width={160}
-        height={8}
-        fill="#334155"
-        opacity={0.8}
-      />
-
-      {/* Fade mask: building fades into right panel background along inner edge */}
-      <rect
-        x={280}
-        y={0}
-        width={200}
-        height={900}
-        fill="url(#fadeMask)"
-        pointerEvents="none"
-      />
-      <defs>
-        <linearGradient id="fadeMask" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#080c14" stopOpacity="0" />
-          <stop offset="40%" stopColor="#080c14" stopOpacity="0.55" />
-          <stop offset="100%" stopColor="#080c14" stopOpacity="0.95" />
-        </linearGradient>
-      </defs>
-
-      {/* Subtle ambient light sweep across building */}
-      <rect
-        x={-100}
-        y={-200}
-        width={300}
-        height={200}
-        fill="#ffffff"
-        opacity={0}
-        className="animate-sweep"
-      />
-    </svg>
+      {/* Foreground copy */}
+      <div className="login-showcase__copy">
+        <p className="login-showcase__eyebrow">Design with climate intelligence</p>
+        <h2 className="login-showcase__headline">
+          Buildings that perform
+          <span className="login-showcase__headline-accent"> beautifully.</span>
+        </h2>
+        <p className="login-showcase__sub">
+          Analyse heat, solar exposure, and ventilation on real 3D building models.
+        </p>
+      </div>
+    </div>
   )
 }

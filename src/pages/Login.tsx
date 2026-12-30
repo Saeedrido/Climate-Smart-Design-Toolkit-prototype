@@ -35,31 +35,35 @@ export default function Login() {
   }
 
   return (
-    <div className="relative flex flex-col h-screen bg-neutral-50 overflow-hidden">
-      {/* Left panel: animated architectural visual */}
-      <div
-        className="hidden lg:flex lg:w-1/2 relative bg-[#080c14] overflow-hidden"
-      >
-        <AnimatedBuilding />
-      </div>
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f5f7fa]">
+      {/* Left panel: login card */}
+      <div className="relative flex-1 flex items-center justify-center px-6 py-12 lg:py-0 bg-[#f7f8fa] order-2 lg:order-1">
+        {/* subtle architectural grid backdrop */}
+        <div className="pointer-events-none absolute inset-0 opacity-[0.55]" style={{ backgroundImage: 'linear-gradient(#e7eaee 1px, transparent 1px), linear-gradient(90deg, #e7eaee 1px, transparent 1px)', backgroundSize: '56px 56px' }} />
+        <div className="pointer-events-none absolute inset-y-0 right-0 w-40 bg-gradient-to-l from-[#eef2f6] to-transparent hidden lg:block" />
 
-      {/* Right panel: login card */}
-      <div className="flex-1 flex items-center justify-center px-6 py-12 lg:w-1/2 bg-white/60 backdrop-blur-sm relative z-10">
-        <div className="w-full max-w-md">
-          <Card className="overflow-hidden shadow-xl border border-neutral-100">
-            <CardHeader className="text-center pb-6">
-              <div className="flex items-center justify-center gap-2 mb-3">
-                <Building2 className="w-7 h-7 text-navy-900" />
-                <span className="text-sm font-semibold text-navy-900 tracking-tight">
-                  Climate<span className="text-navy-900/80">Smart</span>
-                </span>
-              </div>
-              <CardTitle className="text-navy-900">Sign in</CardTitle>
-              <CardDescription className="text-neutral-500 text-sm">
-                Access your projects and building models.
+        <div className="relative w-full max-w-md">
+          <div className="mb-8 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-navy-900 flex items-center justify-center text-white shadow-sm">
+              <Building2 className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="block text-base font-semibold text-navy-900 tracking-tight leading-none">
+                Climate<span className="text-navy-900/70">Smart</span>
+              </span>
+              <span className="block text-[11px] text-neutral-500 mt-1 tracking-wide">Design Toolkit</span>
+            </div>
+          </div>
+
+          <Card className="overflow-hidden shadow-[0_20px_60px_-20px_rgba(15,23,42,0.25)] border border-neutral-200/80 bg-white">
+            <CardHeader className="pb-2 pt-8 px-8">
+              <p className="text-[11px] font-semibold tracking-[0.18em] uppercase text-neutral-400 mb-3">Welcome back</p>
+              <CardTitle className="text-2xl text-navy-900 tracking-tight">Sign in to your workspace</CardTitle>
+              <CardDescription className="text-neutral-500 text-sm mt-2">
+                Access your projects, 3D models, and climate analysis.
               </CardDescription>
             </CardHeader>
-            <CardContent className="pt-0">
+            <CardContent className="px-8 pb-8 pt-4">
               {error && (
                 <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-100 text-red-800 text-sm flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" /> {error}
@@ -67,66 +71,66 @@ export default function Login() {
               )}
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-navy-700 uppercase tracking-wider">
-                    Full Name
+                  <label className="text-xs font-medium text-navy-800 tracking-wide">
+                    Full name
                   </label>
                   <input
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Alex Morgan"
-                    className="w-full px-4 py-3 bg-neutral-50 border border-neutral-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-900/50 focus:border-navy-900/30 transition-all"
+                    className="w-full px-4 py-3 bg-white border border-neutral-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-navy-900/10 focus:border-navy-900/40 transition-all placeholder:text-neutral-400"
                   />
                 </div>
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Mail className="w-4 h-4 text-neutral-400" />
-                    <label className="text-xs font-medium text-navy-700 uppercase tracking-wider">
-                      Email
-                    </label>
-                  </div>
+                  <label className="text-xs font-medium text-navy-800 tracking-wide flex items-center gap-2">
+                    <Mail className="w-3.5 h-3.5 text-neutral-400" />
+                    Email address
+                  </label>
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="w-full px-4 py-3 bg-neutral-50 border border-neutral-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-900/50 focus:border-navy-900/30 transition-all"
+                    placeholder="you@company.com"
+                    className="w-full px-4 py-3 bg-white border border-neutral-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-navy-900/10 focus:border-navy-900/40 transition-all placeholder:text-neutral-400"
                   />
                 </div>
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-neutral-400" />
-                    <label className="text-xs font-medium text-navy-700 uppercase tracking-wider">
-                      Password
-                    </label>
-                  </div>
+                  <label className="text-xs font-medium text-navy-800 tracking-wide flex items-center gap-2">
+                    <Lock className="w-3.5 h-3.5 text-neutral-400" />
+                    Password
+                  </label>
                   <input
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full px-4 py-3 bg-neutral-50 border border-neutral-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-900/50 focus:border-navy-900/30 transition-all"
+                    placeholder="Enter your password"
+                    className="w-full px-4 py-3 bg-white border border-neutral-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-navy-900/10 focus:border-navy-900/40 transition-all placeholder:text-neutral-400"
                   />
                 </div>
-                <p className="text-[10px] text-neutral-400 text-center leading-relaxed">
-                  Any email and password works — this is a demonstration prototype.
+                <p className="text-[11px] text-neutral-400 leading-relaxed">
+                  Demonstration access — any email and password will sign you in.
                 </p>
                 <Button
                   variant="primary"
                   type="submit"
-                  className="w-full py-3 text-sm font-semibold"
+                  className="w-full py-3 text-sm font-semibold rounded-lg"
                   disabled={isLoading}
                 >
-                  {isLoading ? 'Signing in...' : 'Sign In'}
+                  {isLoading ? 'Signing in...' : 'Sign in'}
                 </Button>
               </form>
             </CardContent>
           </Card>
+
+          <p className="mt-6 text-[11px] text-neutral-400 text-center">
+            Built for climate-aware architectural decisions.
+          </p>
         </div>
       </div>
 
-      {/* Mobile: animated building above card */}
-      <div className="lg:hidden h-64 relative bg-[#080c14] overflow-hidden">
+      {/* Right panel: real skyscraper showcase */}
+      <div className="relative lg:flex-1 min-h-[360px] lg:min-h-screen order-1 lg:order-2 overflow-hidden bg-[#070b12]">
         <AnimatedBuilding />
       </div>
     </div>
