@@ -487,12 +487,13 @@ function Scene({
       mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
       mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
 
+      // While the uploaded model is still loading, there is nothing to inspect
+      if (hasUploadedModel && !uploadedModelGroup) return
+
       raycaster.setFromCamera(mouse, camera)
-      // Prefer the uploaded model group for hit-testing (more accurate than whole scene)
+      // Only the uploaded building is clickable; sky / ground / grid clicks dismiss the card
       const targets = uploadedModelGroup ? [uploadedModelGroup] : scene.children
-      let intersects = raycaster.intersectObjects(targets, true)
-      if (intersects.length === 0) intersects = raycaster.intersectObjects(scene.children, true)
-      if (intersects.length === 0) return
+      const intersects = raycaster.intersectObjects(targets, true)
       // Prefer actual building meshes over ground/grid/shadow helpers
       const hit = intersects.find((i) => {
         const obj = i.object as any
@@ -505,7 +506,11 @@ function Scene({
         const mat = obj.material
         if (mat && !Array.isArray(mat) && mat.type === 'ShadowMaterial') return false
         return true
-      }) ?? intersects.find((i) => (i.object as any).isMesh) ?? intersects[0]
+      })
+      if (!hit) {
+        onSelectSurface(null, '', undefined, '')
+        return
+      }
       const mesh = hit.object as THREE.Mesh
       const meshName = mesh.name || 'Building surface'
       // Nudge the label slightly toward the camera so it sits on the surface, not inside it
@@ -1016,6 +1021,19 @@ export function BuildingViewer({
   const [showBoundingBox, setShowBoundingBox] = useState(false)
   const [hasSemanticPreview, setHasSemanticPreview] = useState(false)
   const bboxHelperRef = useRef<THREE.Box3Helper | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+
+  // Dismiss the on-house surface card when clicking anywhere outside the viewer
+  useEffect(() => {
+    if (!onSelectSurface || !selectedSurfaceId) return
+    const onDocPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null
+      if (target && containerRef.current?.contains(target)) return
+      onSelectSurface(null, '', undefined, '')
+    }
+    document.addEventListener('pointerdown', onDocPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onDocPointerDown, true)
+  }, [onSelectSurface, selectedSurfaceId])
 
   // Refs to avoid re-render loops when onLoad callbacks change
   const uploadedModelGroupRef = useRef(uploadedModelGroup)
@@ -1251,8 +1269,9 @@ export function BuildingViewer({
   }
 
   return (
-    <div className={`relative w-full h-full bg-[#eaf0f5] overflow-hidden ${className}`}>
+    <div ref={containerRef} className={`relative w-full h-full bg-[#eaf0f5] overflow-hidden ${className}`}>
       <Canvas
+        onPointerMissed={() => { if (!modelUrl) onSelectSurface?.(null, '', undefined, '') }}
         shadows={!modelUrl}
         dpr={modelUrl ? [1, 1.5] : [1, 1.75]}
         camera={{ position: [18, 13, 19], fov: 40, near: 0.1, far: 200 }}
