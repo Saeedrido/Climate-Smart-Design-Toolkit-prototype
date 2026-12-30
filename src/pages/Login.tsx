@@ -41,14 +41,14 @@ export default function Login() {
         <AnimatedBuilding />
       </div>
 
-      {/* Foreground: login card on the left */}
-      <div className="relative z-10 min-h-screen flex items-center justify-start px-6 py-12 sm:px-10 lg:px-20">
+      {/* Centered login card */}
+      <div className="relative z-10 min-h-screen flex items-center justify-center px-6 py-12">
         <div className="w-full max-w-md">
-          <div className="mb-8 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/95 flex items-center justify-center text-navy-900 shadow-lg shadow-black/10">
+          <div className="mb-8 flex items-center justify-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-navy-900 flex items-center justify-center text-white shadow-lg shadow-black/20">
               <Building2 className="w-5 h-5" />
             </div>
-            <div>
+            <div className="text-left">
               <span className="block text-base font-semibold text-white tracking-tight leading-none">
                 Climate<span className="text-white/75">Smart</span>
               </span>
@@ -56,8 +56,8 @@ export default function Login() {
             </div>
           </div>
 
-          <Card className="overflow-hidden shadow-[0_30px_90px_-20px_rgba(0,0,0,0.55)] border border-white/20 bg-white/95 backdrop-blur-md">
-            <CardHeader className="pb-2 pt-8 px-8">
+          <Card className="overflow-hidden shadow-[0_30px_90px_-20px_rgba(0,0,0,0.6)] border border-white/20 bg-white/95 backdrop-blur-md">
+            <CardHeader className="pb-2 pt-8 px-8 text-center">
               <p className="text-[11px] font-semibold tracking-[0.18em] uppercase text-neutral-400 mb-3">Welcome back</p>
               <CardTitle className="text-2xl text-navy-900 tracking-tight">Sign in to your workspace</CardTitle>
               <CardDescription className="text-neutral-500 text-sm mt-2">
@@ -109,7 +109,7 @@ export default function Login() {
                     className="w-full px-4 py-3 bg-white border border-neutral-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-navy-900/10 focus:border-navy-900/40 transition-all placeholder:text-neutral-400"
                   />
                 </div>
-                <p className="text-[11px] text-neutral-400 leading-relaxed">
+                <p className="text-[11px] text-neutral-400 leading-relaxed text-center">
                   Demonstration access — any email and password will sign you in.
                 </p>
                 <Button
@@ -123,10 +123,6 @@ export default function Login() {
               </form>
             </CardContent>
           </Card>
-
-          <p className="mt-6 text-[11px] text-white/55">
-            Built for climate-aware architectural decisions.
-          </p>
         </div>
       </div>
     </div>
