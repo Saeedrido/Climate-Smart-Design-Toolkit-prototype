@@ -462,25 +462,56 @@ function Scene({
 
   // Click-to-inspect using Three.js raycaster — works for uploaded FBX/GLB models
   // where meshes are loaded imperatively (not declarative R3F <mesh> components).
+  // Procedural models already handle clicks via R3F mesh events in BuildingSurface.
   useEffect(() => {
     if (!onSelectSurface) return
+    if (!hasUploadedModel) return
     const raycaster = new THREE.Raycaster()
     const mouse = new THREE.Vector2()
+    let downX = 0
+    let downY = 0
 
-    const onClick = (event: MouseEvent) => {
+    const onPointerDown = (event: PointerEvent) => {
+      downX = event.clientX
+      downY = event.clientY
+    }
+
+    const onPointerUp = (event: PointerEvent) => {
+      // Ignore drags (orbit/pan) — only treat as click when pointer barely moved
+      const dx = event.clientX - downX
+      const dy = event.clientY - downY
+      if (Math.sqrt(dx * dx + dy * dy) > 6) return
+
       const rect = gl.domElement.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return
       mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
       mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
 
       raycaster.setFromCamera(mouse, camera)
-      // Traverse into the uploaded model group and procedural building children
-      const intersects = raycaster.intersectObjects(scene.children, true)
-
+      // Prefer the uploaded model group for hit-testing (more accurate than whole scene)
+      const targets = uploadedModelGroup ? [uploadedModelGroup] : scene.children
+      let intersects = raycaster.intersectObjects(targets, true)
+      if (intersects.length === 0) intersects = raycaster.intersectObjects(scene.children, true)
       if (intersects.length === 0) return
-      const hit = intersects[0]
+      // Prefer actual building meshes over ground/grid/shadow helpers
+      const hit = intersects.find((i) => {
+        const obj = i.object as any
+        if (!obj.isMesh) return false
+        const name = (obj.name || '').toLowerCase()
+        if (name.includes('grid')) return false
+        // Skip large horizontal ground planes (site/grass/contact shadow helpers)
+        if (obj.geometry?.type === 'PlaneGeometry') return false
+        // Skip shadow-only helpers
+        const mat = obj.material
+        if (mat && !Array.isArray(mat) && mat.type === 'ShadowMaterial') return false
+        return true
+      }) ?? intersects.find((i) => (i.object as any).isMesh) ?? intersects[0]
       const mesh = hit.object as THREE.Mesh
       const meshName = mesh.name || 'Building surface'
+      // Nudge the label slightly toward the camera so it sits on the surface, not inside it
       const pos = hit.point.clone()
+      const nudge = camera.position.clone().sub(pos).normalize().multiplyScalar(0.6)
+      pos.add(nudge)
 
       // Try to match the clicked mesh name to an analysis surface for useful data
       let matchedId: string | null = null
@@ -500,6 +531,26 @@ function Scene({
         return null
       }
 
+      // Infer orientation from the hit point relative to the model center (fallback for unnamed meshes)
+      const inferOrientationFromPoint = (): 'north' | 'south' | 'east' | 'west' | 'roof' | null => {
+        const target = (hasUploadedModel && uploadedModelGroup) ? uploadedModelGroup : null
+        const box = new THREE.Box3()
+        if (target) box.setFromObject(target)
+        else box.setFromObject(scene)
+        if (box.isEmpty()) return null
+        const center = box.getCenter(new THREE.Vector3())
+        const size = box.getSize(new THREE.Vector3())
+        const dx = pos.x - center.x
+        const dz = pos.z - center.z
+        const dy = pos.y - box.min.y
+        const height = Math.max(size.y, 0.001)
+        // Near the top of the model -> roof
+        if (dy > height * 0.85) return 'roof'
+        // Dominant horizontal axis decides facade
+        if (Math.abs(dx) >= Math.abs(dz)) return dx >= 0 ? 'east' : 'west'
+        return dz >= 0 ? 'south' : 'north'
+      }
+
       if (analysisResult?.heat?.surfaces) {
         let match: (typeof analysisResult.heat.surfaces)[number] | null = null
 
@@ -510,12 +561,19 @@ function Scene({
         if (!match) {
           if (lower.includes('roof') || lower.includes('parapet')) {
             match = analysisResult.heat.surfaces.find((s) => s.id === 'roof-main') ?? null
-          } else if (lower.includes('window') || lower.includes('glaz')) {
+          } else if (lower.includes('window') || lower.includes('glaz') || lower.includes('glass') || lower.includes('curtain')) {
             match = analysisResult.heat.surfaces.find((s) => s.name.toLowerCase().includes('window')) ?? null
-          } else if (lower.includes('wall') || lower.includes('facade')) {
-            // Default to west-facing (usually hottest) if no orientation found
-            match = analysisResult.heat.surfaces.find((s) => s.orientation === 'west') ??
-              analysisResult.heat.surfaces[0] ?? null
+          } else if (lower.includes('wall') || lower.includes('facade') || lower.includes('basic wall') || lower.includes('exterior')) {
+            // Use hit position to infer which facade was clicked
+            const orient = inferOrientationFromPoint()
+            if (orient === 'roof') {
+              match = analysisResult.heat.surfaces.find((s) => s.id === 'roof-main') ?? null
+            } else if (orient) {
+              match = analysisResult.heat.surfaces.find((s) => s.orientation === orient) ?? null
+            } else {
+              match = analysisResult.heat.surfaces.find((s) => s.orientation === 'west') ??
+                analysisResult.heat.surfaces[0] ?? null
+            }
           } else if (lower.includes('floor') || lower.includes('slab')) {
             match = analysisResult.heat.surfaces.find((s) => s.id === 'ground-slab') ?? null
           } else if (lower.includes('balcon')) {
@@ -523,48 +581,72 @@ function Scene({
           }
         }
 
+        // 3. Last resort: infer from click position for unnamed/generic meshes
+        if (!match) {
+          const orient = inferOrientationFromPoint()
+          if (orient === 'roof') {
+            match = analysisResult.heat.surfaces.find((s) => s.id === 'roof-main') ?? null
+          } else if (orient) {
+            match = analysisResult.heat.surfaces.find((s) => s.orientation === orient) ?? null
+          }
+        }
+
         if (match) {
           matchedId = match.id
           matchedName = match.name
           matchedAdvice = match.suggestedImprovement ?? match.contributingFactor ?? ''
-        } else {
-          // No specific surface match — give generic but useful advice
-          if (lower.includes('roof') || lower.includes('parapet')) {
-            matchedAdvice = 'Consider a high-reflectance roof finish and roof insulation to reduce heat gain.'
-          } else if (lower.includes('window') || lower.includes('glaz')) {
-            matchedAdvice = 'Use reflective glazing, blinds, or external shading to reduce heat through openings.'
-          } else {
-            matchedAdvice = 'Add shading or light-coloured finishes to reduce surface temperature.'
-          }
         }
-      } else if (analysisResult?.surfaceSolar) {
-        // Solar: match by orientation keyword
+      }
+
+      // If still no match (or solar-only context), infer from position for solar too
+      if (!matchedId && analysisResult?.surfaceSolar) {
+        const orient = inferOrientationFromPoint()
+        if (orient) {
+          matchedId = orient === 'roof' ? 'roof-main' : `facade-${orient}-f0`
+          matchedName = orient === 'roof' ? 'Roof' : `${orient.charAt(0).toUpperCase() + orient.slice(1)} facade`
+        }
+      }
+
+      // Solar-specific advice/value when in solar mode (prefer solar data)
+      if (mode === 'solar' && analysisResult?.surfaceSolar) {
         const orientMatch = ['west', 'east', 'south', 'north', 'roof'].find((o) => lower.includes(o))
-        if (orientMatch) {
-          const id = orientMatch === 'roof' ? 'roof-main' : `facade-${orientMatch}-f0`
-          const entry = analysisResult.surfaceSolar[id]
-          if (entry) {
-            matchedId = id
-            matchedName = id
-              .replace('facade-', '')
-              .replace('-f0', '')
-              .replace(/_/g, ' ')
-              .replace(/\b\w/g, (c) => c.toUpperCase())
-            const idx = entry[timeOfDay] ?? 0
-            matchedAdvice = `Solar index ${(idx * 10).toFixed(1)}/10 at ${timeOfDay}. Add shading (overhangs, louvers, fins) or reflective glazing to reduce heat gain.`
-          }
-        }
-        if (!matchedId) {
+        const solarId = orientMatch
+          ? (orientMatch === 'roof' ? 'roof-main' : `facade-${orientMatch}-f0`)
+          : (matchedId ?? null)
+        const entry = solarId ? analysisResult.surfaceSolar[solarId] : undefined
+        if (entry) {
+          matchedId = solarId
+          const idx = entry[timeOfDay] ?? 0
+          matchedAdvice = `Solar index ${(idx * 10).toFixed(1)}/10 at ${timeOfDay}. ${idx > 0.6 ? 'High exposure — add shading (overhangs, louvers, fins) or reflective glazing to reduce heat gain.' : idx > 0.35 ? 'Moderate exposure — consider light shading or reflective finishes.' : 'Low exposure — no urgent action needed.'}`
+        } else if (!matchedAdvice) {
           matchedAdvice = 'Add shading (overhangs, louvers, fins) or reflective glazing to reduce solar heat gain.'
         }
       }
 
-      onSelectSurface(matchedId ?? null, matchedName, pos, matchedAdvice)
+      // Generic fallback advice when no analysis match was found
+      if (!matchedAdvice) {
+        if (lower.includes('roof') || lower.includes('parapet')) {
+          matchedAdvice = 'Consider a high-reflectance roof finish and roof insulation to reduce heat gain.'
+        } else if (lower.includes('window') || lower.includes('glaz') || lower.includes('glass') || lower.includes('curtain')) {
+          matchedAdvice = 'Use reflective glazing, blinds, or external shading to reduce heat through openings.'
+        } else if (lower.includes('wall') || lower.includes('facade') || lower.includes('basic wall') || lower.includes('exterior')) {
+          matchedAdvice = 'Add external shading or a light-coloured finish to reduce wall surface temperature.'
+        } else {
+          matchedAdvice = 'Add shading or light-coloured finishes to reduce surface temperature on this part.'
+        }
+      }
+
+      // Always show a label (use a synthetic id when no analysis surface matched)
+      onSelectSurface(matchedId ?? 'clicked-surface', matchedName, pos, matchedAdvice)
     }
 
-    gl.domElement.addEventListener('click', onClick)
-    return () => gl.domElement.removeEventListener('click', onClick)
-  }, [camera, scene, gl, onSelectSurface, analysisResult, timeOfDay, mode])
+    gl.domElement.addEventListener('pointerdown', onPointerDown)
+    gl.domElement.addEventListener('pointerup', onPointerUp)
+    return () => {
+      gl.domElement.removeEventListener('pointerdown', onPointerDown)
+      gl.domElement.removeEventListener('pointerup', onPointerUp)
+    }
+  }, [camera, scene, gl, onSelectSurface, analysisResult, timeOfDay, mode, uploadedModelGroup, hasUploadedModel])
 
 
   // Diagnostic material toggle (isolates geometry vs material issues)
@@ -823,12 +905,12 @@ function Scene({
       />
 
       {/* 3D label on the house — shows temperature/exposure + advice at the clicked surface */}
-      {(mode === 'heat' || mode === 'solar') && analysisResult && selectedSurfacePosition && selectedSurfaceId && (
+      {(mode === 'heat' || mode === 'solar') && selectedSurfacePosition && (selectedSurfaceId || selectedSurfaceAdviceFinal) && (
         <Html
           position={selectedSurfacePosition}
           center
-          occlude
-          pointerEvents="none"
+          occlude={false}
+          style={{ pointerEvents: 'none' }}
         >
           <div
             className="pointer-events-none"
