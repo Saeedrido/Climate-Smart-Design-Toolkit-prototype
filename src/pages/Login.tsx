@@ -35,27 +35,28 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f5f7fa]">
-      {/* Left panel: login card */}
-      <div className="relative flex-1 flex items-center justify-center px-6 py-12 lg:py-0 bg-[#f7f8fa] order-2 lg:order-1">
-        {/* subtle architectural grid backdrop */}
-        <div className="pointer-events-none absolute inset-0 opacity-[0.55]" style={{ backgroundImage: 'linear-gradient(#e7eaee 1px, transparent 1px), linear-gradient(90deg, #e7eaee 1px, transparent 1px)', backgroundSize: '56px 56px' }} />
-        <div className="pointer-events-none absolute inset-y-0 right-0 w-40 bg-gradient-to-l from-[#eef2f6] to-transparent hidden lg:block" />
+    <div className="relative min-h-screen overflow-hidden bg-[#0a101a]">
+      {/* Full-page skyscraper background */}
+      <div className="absolute inset-0 z-0">
+        <AnimatedBuilding />
+      </div>
 
-        <div className="relative w-full max-w-md">
+      {/* Foreground: login card on the left */}
+      <div className="relative z-10 min-h-screen flex items-center justify-start px-6 py-12 sm:px-10 lg:px-20">
+        <div className="w-full max-w-md">
           <div className="mb-8 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-navy-900 flex items-center justify-center text-white shadow-sm">
+            <div className="w-10 h-10 rounded-xl bg-white/95 flex items-center justify-center text-navy-900 shadow-lg shadow-black/10">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
-              <span className="block text-base font-semibold text-navy-900 tracking-tight leading-none">
-                Climate<span className="text-navy-900/70">Smart</span>
+              <span className="block text-base font-semibold text-white tracking-tight leading-none">
+                Climate<span className="text-white/75">Smart</span>
               </span>
-              <span className="block text-[11px] text-neutral-500 mt-1 tracking-wide">Design Toolkit</span>
+              <span className="block text-[11px] text-white/60 mt-1 tracking-wide">Design Toolkit</span>
             </div>
           </div>
 
-          <Card className="overflow-hidden shadow-[0_20px_60px_-20px_rgba(15,23,42,0.25)] border border-neutral-200/80 bg-white">
+          <Card className="overflow-hidden shadow-[0_30px_90px_-20px_rgba(0,0,0,0.55)] border border-white/20 bg-white/95 backdrop-blur-md">
             <CardHeader className="pb-2 pt-8 px-8">
               <p className="text-[11px] font-semibold tracking-[0.18em] uppercase text-neutral-400 mb-3">Welcome back</p>
               <CardTitle className="text-2xl text-navy-900 tracking-tight">Sign in to your workspace</CardTitle>
@@ -123,15 +124,10 @@ export default function Login() {
             </CardContent>
           </Card>
 
-          <p className="mt-6 text-[11px] text-neutral-400 text-center">
+          <p className="mt-6 text-[11px] text-white/55">
             Built for climate-aware architectural decisions.
           </p>
         </div>
-      </div>
-
-      {/* Right panel: real skyscraper showcase */}
-      <div className="relative lg:flex-1 min-h-[360px] lg:min-h-screen order-1 lg:order-2 overflow-hidden bg-[#070b12]">
-        <AnimatedBuilding />
       </div>
     </div>
   )

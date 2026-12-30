@@ -115,6 +115,20 @@
   background: #070b12;
   isolation: isolate;
 }
+.login-showcase--bg { position: absolute; inset: 0; width: 100%; height: 100%; background: #0a101a; }
+.login-showcase__float--bg { padding: 0; display: block; }
+.login-showcase__sway--bg { width: 100%; height: 100%; transform-origin: 60% 70%; }
+.login-showcase__media { position: absolute; inset: -4%; width: 108%; height: 108%; }
+.login-showcase__image--bg { filter: saturate(0.55) brightness(0.62) contrast(1.1); transform: scale(1.02); object-position: center 40%; }
+.login-showcase__overlay--full { inset: 0; background: linear-gradient(100deg, rgba(6,10,18,0.72) 0%, rgba(6,10,18,0.52) 35%, rgba(6,10,18,0.28) 70%, rgba(6,10,18,0.40) 100%); }
+.login-showcase__overlay--left-fade { inset: 0; background: radial-gradient(ellipse 70% 80% at 20% 50%, rgba(8,14,24,0.55) 0%, rgba(8,14,24,0.0) 70%); }
+.login-showcase__badge--right { top: 32px; right: 36px; left: auto; }
+.login-showcase__pill--right { bottom: 32px; right: 36px; left: auto; }
+.login-showcase__copy--right { left: auto; right: 48px; bottom: 90px; text-align: right; max-width: 520px; }
+.login-showcase__copy--right .login-showcase__eyebrow { justify-content: flex-end; }
+.login-showcase__copy--right .login-showcase__eyebrow::before { display: none; }
+.login-showcase__copy--right .login-showcase__eyebrow::after { content: ''; width: 28px; height: 1px; background: rgba(170, 200, 235, 0.6); }
+.login-showcase__copy--right .login-showcase__sub { margin-left: auto; }
 
 .login-showcase__sky {
   position: absolute;
@@ -394,6 +408,15 @@
   .login-showcase__sub { font-size: 13px; display: none; }
   .login-showcase__badge { top: 18px; left: 18px; }
   .login-showcase__pill { bottom: 18px; left: 18px; }
+  .login-showcase__float--bg { padding: 0; }
+  .login-showcase__sway--bg { width: 100%; height: 100%; }
+  .login-showcase__copy--right { left: 24px; right: 24px; text-align: left; bottom: 24px; }
+  .login-showcase__copy--right .login-showcase__eyebrow { justify-content: flex-start; }
+  .login-showcase__copy--right .login-showcase__eyebrow::after { display: none; }
+  .login-showcase__copy--right .login-showcase__eyebrow::before { display: inline-block; }
+  .login-showcase__copy--right .login-showcase__sub { margin-left: 0; }
+  .login-showcase__badge--right { right: 18px; left: auto; top: 18px; }
+  .login-showcase__pill--right { right: 18px; left: auto; bottom: auto; top: 74px; }
 }
 @media (max-width: 640px) {
   .login-showcase__float { padding: 20px 18px 50px; }
@@ -401,6 +424,8 @@
   .login-showcase__frame { transform: perspective(1000px) rotateY(-2deg) rotateX(1deg); }
   .login-showcase__headline { font-size: 22px; }
   .login-showcase__eyebrow { margin-bottom: 10px; font-size: 10px; }
+  .login-showcase__float--bg { padding: 0; }
+  .login-showcase__sway--bg { width: 100%; height: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .login-showcase__float,
