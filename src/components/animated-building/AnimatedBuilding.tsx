@@ -1,9 +1,10 @@
-// Full-page real-photo skyscraper background for the login page.
-// Only the building visual is shown (no extra copy). Subtle motion keeps it alive:
-// gentle vertical float, slow sway/roll, and a moving light shine.
-
-const SKY_SCRAPER_URL =
-  'https://images.unsplash.com/photo-1486325212027-8081e485255e?auto=format&fit=crop&w=2400&q=80'
+// Full-page real skyscraper background for the login page.
+// Uses a real looping architectural video (bright daylight) for a "live" feel,
+// with a subtle cinematic drift and soft glass-light sweep. Poster image fallback.
+const SKY_VIDEO_URL =
+  'https://videos.pexels.com/video-files/3141208/3141208-hd_1920_1080_25fps.mp4'
+const SKY_POSTER_URL =
+  'https://images.unsplash.com/photo-1486325212027-8081e485255e?auto=format&fit=crop&w=1800&q=80'
 
 export function AnimatedBuilding() {
   return (
@@ -12,17 +13,21 @@ export function AnimatedBuilding() {
       <div className="login-showcase__glow login-showcase__glow--a" />
       <div className="login-showcase__glow login-showcase__glow--b" />
 
-      {/* Moving building image (oversized so edges don't show during motion) */}
+      {/* Moving building video (oversized so edges don't show during motion) */}
       <div className="login-showcase__float login-showcase__float--bg">
         <div className="login-showcase__sway login-showcase__sway--bg">
           <div className="login-showcase__media">
-            <img
-              src={SKY_SCRAPER_URL}
-              alt="Modern glass skyscraper"
+            <video
               className="login-showcase__image login-showcase__image--bg"
-              loading="eager"
-              decoding="async"
-            />
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="auto"
+              poster={SKY_POSTER_URL}
+            >
+              <source src={SKY_VIDEO_URL} type="video/mp4" />
+            </video>
             {/* Glass sheen / shine sweep */}
             <div className="login-showcase__shine" />
             <div className="login-showcase__shine login-showcase__shine--soft" />
