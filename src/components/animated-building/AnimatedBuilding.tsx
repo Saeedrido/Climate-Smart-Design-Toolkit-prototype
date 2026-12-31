@@ -2,9 +2,9 @@
 // Real looping architectural video (bright daylight) for a "live" feel,
 // with a slow cinematic drift and soft glass-light sweep. Poster image fallback.
 const SKY_VIDEO_URL =
-  'https://videos.pexels.com/video-files/3770033/3770033-hd_1920_1080_25fps.mp4'
+  'https://videos.pexels.com/video-files/3255275/3255275-uhd_2560_1440_25fps.mp4'
 const SKY_POSTER_URL =
-  'https://images.unsplash.com/photo-1486325212027-8081e485255e?auto=format&fit=crop&w=1800&q=80'
+  'https://images.unsplash.com/photo-1479839672679-a46483c0e7c8?auto=format&fit=crop&w=1800&q=80'
 
 export function AnimatedBuilding() {
   return (
