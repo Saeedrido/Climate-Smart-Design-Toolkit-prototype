@@ -122,6 +122,27 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+// When the built React app is bundled into wwwroot (Docker/Render deployment),
+// serve it from the same origin as the API so no cross-origin config is needed.
+var indexFile = app.Environment.WebRootPath is { } webRoot
+    ? Path.Combine(webRoot, "index.html")
+    : null;
+if (indexFile is not null && File.Exists(indexFile))
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+    app.MapFallback(async context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(indexFile);
+    });
+}
+
 app.UseCors("frontend");
 app.MapControllers();
 

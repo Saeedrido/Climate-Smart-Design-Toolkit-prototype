@@ -1,0 +1,11 @@
+.git
+.gitignore
+node_modules
+dist
+.playwright-mcp
+**/bin
+**/obj
+backend/ClimateSmart.Api/App_Data
+backend/ClimateSmart.Api/OutputPath=
+.env
+*.log

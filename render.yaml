@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: climate-smart-design-toolkit
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: backend/ClimateSmart.Api/Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: VITE_API_BASE
+        value: ""
+      - key: Processing__BlenderPath
+        value: /opt/blender/blender
+      - key: Storage__Provider
+        value: Local
+      - key: Storage__LocalRoot
+        value: /app/App_Data/storage
+      - key: Database__Path
+        value: /app/App_Data/climatesmart.db
