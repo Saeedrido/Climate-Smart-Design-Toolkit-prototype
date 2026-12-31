@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { ChevronLeft, File, Upload, Building2, Check } from 'lucide-react'
-import { ModelProcessingLoader } from '@/components/models/ModelProcessingLoader'
 import {
   WALL_MATERIALS,
   ROOF_MATERIALS,
@@ -51,6 +50,7 @@ export default function NewProject() {
   const [selectedSample, setSelectedSample] = useState<SampleModel | null>(null)
   const [modelError, setModelError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [creatingAction, setCreatingAction] = useState<'upload' | 'project' | null>(null)
   const [form, setForm] = useState<any>({
     name: '',
     description: '',
@@ -107,6 +107,7 @@ export default function NewProject() {
   const create = async (goToUpload: boolean) => {
     if (!form.name.trim() || creating) return
     setCreating(true)
+    setCreatingAction(goToUpload ? 'upload' : 'project')
     setModelError(null)
     try {
       const projectPayload: any = {
@@ -133,23 +134,12 @@ export default function NewProject() {
       setModelError(e instanceof Error ? e.message : 'Failed to create project')
     } finally {
       setCreating(false)
+      setCreatingAction(null)
     }
   }
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
-      {creating && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 backdrop-blur-sm p-6">
-          <div className="relative w-full max-w-lg h-[420px] rounded-xl overflow-hidden shadow-2xl border border-sky-200/20">
-            <ModelProcessingLoader
-              stage={selectedFile ? `Uploading ${selectedFile.name} to server…` : 'Creating project…'}
-              progress={selectedFile ? 18 : 35}
-              fileName={selectedFile?.name}
-              projectName={form.name}
-            />
-          </div>
-        </div>
-      )}
       <div className="flex items-center gap-2">
         <button
           onClick={() => navigate('/projects')}
@@ -216,11 +206,11 @@ export default function NewProject() {
           )}
           {step === 'review' && (
             <>
-              <Button variant="outline" onClick={() => create(true)} disabled={creating}>
-                Create & Upload Model
+              <Button variant="outline" onClick={() => create(true)} isLoading={creatingAction === 'upload'} disabled={creating}>
+                {creatingAction === 'upload' ? 'Creating & uploading...' : 'Create & Upload Model'}
               </Button>
-              <Button variant="primary" onClick={() => create(false)} disabled={creating}>
-                {creating ? 'Creating...' : 'Create Project'}
+              <Button variant="primary" onClick={() => create(false)} isLoading={creatingAction === 'project'} disabled={creating}>
+                {creatingAction === 'project' ? 'Creating...' : 'Create Project'}
               </Button>
             </>
           )}

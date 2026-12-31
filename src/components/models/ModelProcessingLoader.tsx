@@ -13,17 +13,20 @@ interface ModelProcessingLoaderProps {
 function draftingNote(stage = '') {
   const s = stage.toLowerCase()
   if (s.includes('upload')) return 'Transferring the source model to the server…'
-  if (s.includes('convert') || s.includes('blender')) return 'Rebuilding real geometry as a browser-ready GLB…'
-  if (s.includes('optimis') || s.includes('optimiz')) return 'Preserving surfaces, materials, and object names…'
+  if (s.includes('import')) return 'Reading real building geometry from the source file…'
+  if (s.includes('material') || s.includes('surface')) return 'Preserving surfaces, materials, and object names…'
+  if (s.includes('writing') || s.includes('convert') || s.includes('blender')) return 'Rebuilding real geometry as a browser-ready GLB…'
+  if (s.includes('verif')) return 'Verifying converted geometry and bounds…'
+  if (s.includes('optimis') || s.includes('optimiz')) return 'Optimising the model for interactive viewing…'
   if (s.includes('validat')) return 'Checking file integrity and measuring bounds…'
   if (s.includes('preview') || s.includes('ready')) return 'Preparing the 3D viewport…'
   return 'Preparing your architectural model for the 3D viewer…'
 }
 
 /**
- * Architectural blueprint loading state used while a real uploaded model is
- * uploading, converting, or being parsed by the browser. Never shows a fake
- * procedural building as a stand-in.
+ * Light-theme architectural loading state used while a real uploaded model is
+ * uploading, converting, or being parsed by the browser. Matches the app's
+ * neutral-50 surface; never shows a fake procedural building as a stand-in.
  */
 export function ModelProcessingLoader({
   stage = 'Preparing model…',
@@ -42,31 +45,26 @@ export function ModelProcessingLoader({
 
   return (
     <div
-      className={`absolute inset-0 z-40 flex items-center justify-center overflow-hidden ${
+      className={`absolute inset-0 z-40 flex items-center justify-center overflow-hidden bg-neutral-50 ${
         compact ? 'p-4' : 'p-6'
       }`}
-      style={{
-        background:
-          'linear-gradient(155deg, #0d1b2e 0%, #132a44 55%, #0b1728 100%)',
-      }}
       role="status"
       aria-live="polite"
     >
-      {/* Blueprint drafting grid */}
+      {/* Subtle blueprint drafting grid on the same light canvas as the app */}
       <div
-        className="absolute inset-0 opacity-70"
+        className="absolute inset-0"
         style={{
           backgroundImage:
-            'linear-gradient(rgba(148, 197, 255, 0.09) 1px, transparent 1px), linear-gradient(90deg, rgba(148, 197, 255, 0.09) 1px, transparent 1px), linear-gradient(rgba(148, 197, 255, 0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(148, 197, 255, 0.045) 1px, transparent 1px)',
+            'linear-gradient(rgba(15, 23, 42, 0.055) 1px, transparent 1px), linear-gradient(90deg, rgba(15, 23, 42, 0.055) 1px, transparent 1px), linear-gradient(rgba(15, 23, 42, 0.022) 1px, transparent 1px), linear-gradient(90deg, rgba(15, 23, 42, 0.022) 1px, transparent 1px)',
           backgroundSize: '80px 80px, 80px 80px, 16px 16px, 16px 16px',
         }}
       />
-      {/* Soft drafting glow */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(ellipse 55% 45% at 50% 42%, rgba(56, 130, 214, 0.22) 0%, transparent 70%)',
+            'radial-gradient(ellipse 55% 45% at 50% 42%, rgba(191, 219, 254, 0.24) 0%, transparent 72%)',
         }}
       />
 
@@ -81,14 +79,14 @@ export function ModelProcessingLoader({
           >
             <defs>
               <linearGradient id="bpStroke" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#93c5fd" />
-                <stop offset="60%" stopColor="#e2f1ff" />
-                <stop offset="100%" stopColor="#38bdf8" />
+                <stop offset="0%" stopColor="#0f172a" />
+                <stop offset="60%" stopColor="#1e3a5f" />
+                <stop offset="100%" stopColor="#0284c7" />
               </linearGradient>
             </defs>
 
             {/* Dimension guide lines */}
-            <g stroke="rgba(147,197,253,0.35)" strokeWidth="0.8" strokeDasharray="3 4">
+            <g stroke="rgba(15,23,42,0.22)" strokeWidth="0.8" strokeDasharray="3 4">
               <line x1="40" y1="152" x2="205" y2="152" />
               <line x1="40" y1="146" x2="40" y2="158" />
               <line x1="205" y1="146" x2="205" y2="158" />
@@ -120,7 +118,7 @@ export function ModelProcessingLoader({
             </g>
 
             {/* Floor slab / window grid lines */}
-            <g stroke="rgba(147,197,253,0.55)" strokeWidth="1">
+            <g stroke="rgba(15,23,42,0.35)" strokeWidth="1">
               <path d="M40 102 L120 146 L200 102" />
               <path d="M60 110 L60 128 M84 123 L84 141 M156 123 L156 141 M180 110 L180 128" />
               <path d="M68 87 L148 131 M96 72 L176 116" opacity="0.5" />
@@ -132,44 +130,44 @@ export function ModelProcessingLoader({
               y1="20"
               x2="220"
               y2="160"
-              stroke="rgba(125,211,252,0.65)"
+              stroke="rgba(2,132,199,0.55)"
               strokeWidth="1.2"
               className="bp-scan"
             />
           </svg>
         </div>
 
-        <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-sky-300/25 bg-sky-400/10 text-sky-200 text-[10px] font-semibold tracking-wider uppercase mb-3">
+        <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-sky-200 bg-sky-50 text-sky-800 text-[10px] font-semibold tracking-wider uppercase mb-3">
           <Ruler className="w-3 h-3" /> Architectural Model Preparation
         </div>
 
-        <h3 className="text-base font-semibold text-white">
+        <h3 className="text-base font-semibold text-navy-900">
           {projectName ? `Preparing ${projectName}` : 'Preparing your building model'}
         </h3>
-        <p className="text-xs text-sky-200/85 mt-1.5 leading-relaxed">
+        <p className="text-xs text-neutral-600 mt-1.5 leading-relaxed">
           {draftingNote(stage)}
         </p>
 
         {fileName && (
-          <p className="text-[11px] text-slate-400 mt-2 truncate max-w-sm mx-auto" title={fileName}>
+          <p className="text-[11px] text-neutral-500 mt-2 truncate max-w-sm mx-auto" title={fileName}>
             {fileName}
           </p>
         )}
 
         <div className="mt-5 text-left">
           <div className="flex items-center justify-between text-[11px] mb-1.5">
-            <span className="text-sky-100/90 font-medium truncate pr-3">{stage || 'Working…'}</span>
-            <span className="text-sky-300 font-semibold tabular-nums">{pct}%</span>
+            <span className="text-neutral-700 font-medium truncate pr-3">{stage || 'Working…'}</span>
+            <span className="text-navy-900 font-semibold tabular-nums">{pct}%</span>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+          <div className="h-1.5 w-full rounded-full bg-neutral-200 overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-sky-400 via-cyan-300 to-emerald-300 transition-all duration-500"
+              className="h-full rounded-full bg-gradient-to-r from-navy-900 via-sky-700 to-sky-500 transition-all duration-500"
               style={{ width: `${pct}%` }}
             />
           </div>
         </div>
 
-        <div className="mt-3 flex items-center justify-center gap-4 text-[10px] text-slate-400">
+        <div className="mt-3 flex items-center justify-center gap-4 text-[10px] text-neutral-500">
           <span className="flex items-center gap-1"><Layers className="w-3 h-3" /> Real geometry</span>
           <span className="flex items-center gap-1"><Compass className="w-3 h-3" /> GLB viewport</span>
         </div>
