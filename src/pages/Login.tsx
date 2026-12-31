@@ -35,14 +35,14 @@ export default function Login() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#f8fafc]">
+    <div className="relative h-[100dvh] overflow-hidden bg-[#0b1424]">
       {/* Full-page skyscraper background */}
       <div className="absolute inset-0 z-0">
         <AnimatedBuilding />
       </div>
 
       {/* Centered login card */}
-      <div className="relative z-10 min-h-screen flex items-center justify-center px-6 py-12">
+      <div className="relative z-10 h-full flex items-center justify-center px-6 py-6">
         <div className="w-full max-w-md">
           <div className="mb-8 flex items-center justify-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-navy-900 flex items-center justify-center text-white shadow-sm">
