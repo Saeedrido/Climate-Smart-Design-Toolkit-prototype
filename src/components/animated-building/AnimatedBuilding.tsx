@@ -1,9 +1,9 @@
 // Full-page real skyscraper background for the login page.
-// Real looping daylight architectural video, clear and bright (no white wash overlays).
+// Clear daylight architectural video (glass office tower), no white wash overlays.
 const SKY_VIDEO_URL =
-  'https://videos.pexels.com/video-files/3129671/3129671-uhd_2560_1440_30fps.mp4'
+  'https://videos.pexels.com/video-files/7578552/7578552-uhd_2560_1440_30fps.mp4'
 const SKY_POSTER_URL =
-  'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=80'
+  'https://images.unsplash.com/photo-1486325212027-8081e485255e?auto=format&fit=crop&w=1800&q=80'
 
 export function AnimatedBuilding() {
   return (
