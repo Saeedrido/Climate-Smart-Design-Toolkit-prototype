@@ -15,9 +15,10 @@ import {
 import BuildingViewer from '@/components/models/BuildingViewer'
 import { deriveModelKind } from '@/utils/building-model'
 import { persistence } from '@/services/persistence.service'
+import { api } from '@/services/api'
 
 export default function ProjectDetails() {
-  const { projects, models, activeProject, setActiveProject, addProject, updateProject, deleteProject } = useProject()
+  const { projects, models, activeProject, setActiveProject, addProject, updateProject, deleteProject, refreshProjects } = useProject()
   const { id } = useParams()
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
@@ -32,6 +33,32 @@ export default function ProjectDetails() {
       setActiveProject(project)
     }
   }, [project?.id, activeProject?.id, setActiveProject])
+
+  // Keep watching server-side conversion when opening a project whose model
+  // is still processing (including after a page reload on a hosted deploy).
+  const pendingModelId =
+    attachedModel && attachedModel.processingStatus && !['Completed', 'Failed'].includes(attachedModel.processingStatus)
+      ? attachedModel.id
+      : null
+  useEffect(() => {
+    if (!pendingModelId) return
+    let cancelled = false
+    const poll = async () => {
+      for (let i = 0; i < 180; i++) {
+        await new Promise((r) => setTimeout(r, 2000))
+        if (cancelled) return
+        try {
+          const status = await api.getModelStatus(pendingModelId)
+          if (status.processingStatus === 'Completed' || status.processingStatus === 'Failed') {
+            await refreshProjects()
+            return
+          }
+        } catch { /* keep polling */ }
+      }
+    }
+    void poll()
+    return () => { cancelled = true }
+  }, [pendingModelId, refreshProjects])
 
   if (!project) {
     return (
@@ -270,8 +297,12 @@ export default function ProjectDetails() {
             modelKind={deriveModelKind(project, attachedModel)}
             modelFormat={attachedModel?.format ?? null}
             modelUrl={attachedModel?.url ?? null}
-            fallbackModelUrl={attachedModel?.originalUrl ?? null}
-            fallbackModelFormat={attachedModel?.originalFormat ?? null}
+            modelPending={!!attachedModel && !!attachedModel.processingStatus && !['Completed', 'Failed'].includes(attachedModel.processingStatus)}
+            processingStage={attachedModel?.processingStage}
+            processingProgress={attachedModel?.processingProgress}
+            processingFileName={attachedModel?.name}
+            fallbackModelUrl={attachedModel?.status === 'processed' ? attachedModel.originalUrl : null}
+            fallbackModelFormat={attachedModel?.status === 'processed' ? attachedModel.originalFormat : null}
             building={project.buildingInfo}
             materials={project.materials}
             openings={project.openings}

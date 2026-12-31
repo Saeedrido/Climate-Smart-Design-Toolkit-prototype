@@ -5,6 +5,7 @@ import { Button } from '@/components/common/Button'
 import { Card, Badge } from '@/components/common'
 import { ChevronLeft, Upload, File, Trash2, Eye, Building2, CheckCircle2, Play, RefreshCw } from 'lucide-react'
 import BuildingViewer from '@/components/models/BuildingViewer'
+import { ModelProcessingLoader } from '@/components/models/ModelProcessingLoader'
 import {
   SUPPORTED_FORMATS,
   SAMPLE_MODELS,
@@ -48,6 +49,7 @@ export default function BuildingUpload() {
   const [stage, setStage] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [attachedName, setAttachedName] = useState<string | null>(null)
+  const [pollingModelId, setPollingModelId] = useState<string | null>(null)
 
   const clearIntervals = () => {
     intervalsRef.current.forEach((id) => window.clearInterval(id))
@@ -59,6 +61,7 @@ export default function BuildingUpload() {
   // Reset local upload state whenever the target project changes
   const selectProject = (projectId: string) => {
     clearIntervals()
+    setPollingModelId(null)
     setSearchParams({ projectId })
     setSelectedFile(null)
     setSelectedSample(null)
@@ -71,6 +74,11 @@ export default function BuildingUpload() {
 
   const projectModels = models.filter((m) => m.projectId === selectedProject?.id)
   const currentModel = projectModels.find((m) => m.id === selectedProject?.modelId) ?? null
+  const pendingModel =
+    currentModel && currentModel.processingStatus && !['Completed', 'Failed'].includes(currentModel.processingStatus)
+      ? currentModel
+      : null
+  const processingActive = status === 'uploading' || status === 'processing' || !!pendingModel
 
   const preview = useMemo((): { building: BuildingInfo; materials: Materials; openings: Openings; label: string } | null => {
     if (!selectedProject) return null
@@ -114,41 +122,75 @@ export default function BuildingUpload() {
     setError(null)
   }
 
+  // Single long-running status poller for both fresh uploads and models that
+  // arrived at this page already processing (e.g. "Create & Upload Model").
+  useEffect(() => {
+    if (!pollingModelId) return
+    let cancelled = false
+    const poll = async () => {
+      for (let i = 0; i < 180; i++) {
+        await new Promise((r) => setTimeout(r, 2000))
+        if (cancelled) return
+        try {
+          const m = await api.getModel(pollingModelId)
+          if (cancelled) return
+          setProgress(m.processingProgress ?? 0)
+          setStage(m.processingStage || 'Processing model geometry...')
+          if (m.processingStatus === 'Completed') {
+            setProgress(100)
+            setStatus('processed')
+            setStage('Ready — browser GLB prepared')
+            setAttachedName((prev) => prev || m.originalFileName)
+            setSelectedFile(null)
+            setPollingModelId(null)
+            await refreshProjects()
+            return
+          }
+          if (m.processingStatus === 'Failed') {
+            setError(m.processingError || 'Model processing failed.')
+            setStatus('idle')
+            setPollingModelId(null)
+            await refreshProjects()
+            return
+          }
+        } catch {
+          // Free hosts can briefly wake up / restart; keep polling.
+        }
+      }
+      if (!cancelled) {
+        setStage('Still preparing the model on the server — keeping watch. You can also refresh the page.')
+        await refreshProjects()
+      }
+    }
+    void poll()
+    return () => { cancelled = true }
+  }, [pollingModelId, refreshProjects])
+
+  // Resume polling when navigating here while a model is already processing.
+  useEffect(() => {
+    if (pendingModel && !pollingModelId && status !== 'uploading') {
+      setStatus('processing')
+      setProgress(pendingModel.processingProgress ?? 10)
+      setStage(pendingModel.processingStage || 'Converting to GLB...')
+      setAttachedName((prev) => prev || pendingModel.name)
+      setError(null)
+      setPollingModelId(pendingModel.id)
+    }
+  }, [pendingModel?.id, pollingModelId, status])
+
   const startUpload = async () => {
     if (!selectedFile || !selectedProject) return
     clearIntervals()
     setError(null)
     setUploadingState('uploading')
-    setProgress(15)
+    setProgress(8)
+    const file = selectedFile
     try {
-      const uploaded = await uploadModelFile(selectedProject.id, selectedFile)
+      const uploaded = await uploadModelFile(selectedProject.id, file)
       setProgress(uploaded.processingProgress ?? 10)
-      setStatus('processing')
       setStage(uploaded.processingStage || 'Validating...')
-      // Poll real backend status (full model DTO includes stage + progress)
-      for (let i = 0; i < 60; i++) {
-        const m = await api.getModel(uploaded.id)
-        const pct = m.processingProgress ?? 0
-        setProgress(pct)
-        setStage(m.processingStage || (m.processingStatus === 'Processing' ? 'Processing model...' : 'Validating...'))
-        if (m.processingStatus === 'Completed') {
-          setProgress(100)
-          setStatus('processed')
-          setAttachedName(selectedFile.name)
-          setSelectedFile(null)
-          await refreshProjects()
-          return
-        }
-        if (m.processingStatus === 'Failed') {
-          setError(m.processingError || 'Model processing failed.')
-          setStatus('idle')
-          return
-        }
-        await new Promise(r => setTimeout(r, 1000))
-      }
-      // still processing; keep user informed but not "ready"
-      setStage('Processing is taking longer than expected. You can refresh status from the project page.')
       setStatus('processing')
+      setPollingModelId(uploaded.id)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to upload model')
       setStatus('idle')
@@ -169,13 +211,15 @@ export default function BuildingUpload() {
     setUploadingState('processing')
     try {
       await api.reprocessModel(modelId)
-      for (let i = 0; i < 90; i++) {
+      setPollingModelId(modelId)
+      for (let i = 0; i < 180; i++) {
         const m = await api.getModel(modelId)
         setProgress(m.processingProgress ?? 10)
         setStage(m.processingStage || 'Converting to GLB...')
         if (m.processingStatus === 'Completed') {
           setProgress(100)
           setStatus('processed')
+          setPollingModelId(null)
           setStage('Ready — GLB converted without Draco compression')
           await refreshProjects()
           return
@@ -183,9 +227,10 @@ export default function BuildingUpload() {
         if (m.processingStatus === 'Failed') {
           setError(m.processingError || 'Model conversion failed.')
           setStatus('idle')
+          setPollingModelId(null)
           return
         }
-        await new Promise(r => setTimeout(r, 1000))
+        await new Promise(r => setTimeout(r, 2000))
       }
       setError('Conversion is taking longer than expected. Refresh the page to check status.')
       setStatus('idle')
@@ -209,6 +254,7 @@ export default function BuildingUpload() {
 
   const cancelUpload = () => {
     clearIntervals()
+    setPollingModelId(null)
     setSelectedFile(null)
     setSelectedSample(null)
     setStatus('idle')
@@ -329,26 +375,37 @@ export default function BuildingUpload() {
           <div className="px-5 pt-4 pb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-navy-900">
-                3D Preview — {selectedSample ? selectedSample.name : selectedProject.name}
+                {processingActive ? 'Preparing 3D Model' : `3D Preview — ${selectedSample ? selectedSample.name : selectedProject.name}`}
               </h3>
               <p className="text-xs text-neutral-500">
-                {selectedSample ? 'Sample building preview before attaching to this project.' : 'Current building for this project.'} Rotate • Zoom • Pan
+                {processingActive
+                  ? 'Uploading and converting your real model — no placeholder is shown.'
+                  : `${selectedSample ? 'Sample building preview before attaching to this project.' : 'Current building for this project.'} Rotate • Zoom • Pan`}
               </p>
             </div>
             <Badge variant="neutral">Simulated — Demonstration Data</Badge>
           </div>
-          <div className="h-[420px] bg-neutral-100 border-y border-neutral-200">
-            <BuildingViewer
-              mode="normal"
-              modelKind={deriveModelKind(selectedProject, currentModel)}
-              modelFormat={currentModel?.format ?? null}
-              modelUrl={currentModel?.url ?? null}
-              fallbackModelUrl={currentModel?.originalUrl ?? null}
-              fallbackModelFormat={currentModel?.originalFormat ?? null}
-              building={preview.building}
-              materials={preview.materials}
-              openings={preview.openings}
-            />
+          <div className="h-[420px] bg-neutral-100 border-y border-neutral-200 relative">
+            {processingActive ? (
+              <ModelProcessingLoader
+                stage={stage || (status === 'uploading' ? `Uploading ${selectedFile?.name ?? 'model'}…` : 'Preparing model…')}
+                progress={progress}
+                fileName={selectedFile?.name || pendingModel?.name || undefined}
+                projectName={selectedProject.name}
+              />
+            ) : (
+              <BuildingViewer
+                mode="normal"
+                modelKind={deriveModelKind(selectedProject, currentModel)}
+                modelFormat={currentModel?.format ?? null}
+                modelUrl={currentModel?.url ?? null}
+                fallbackModelUrl={currentModel?.status === 'processed' ? currentModel.originalUrl : null}
+                fallbackModelFormat={currentModel?.status === 'processed' ? currentModel.originalFormat : null}
+                building={preview.building}
+                materials={preview.materials}
+                openings={preview.openings}
+              />
+            )}
           </div>
         </Card>
       )}

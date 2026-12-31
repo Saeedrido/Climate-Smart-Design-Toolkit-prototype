@@ -43,7 +43,11 @@ public class BlenderModelProcessor : IModelProcessor
         _logger = logger;
     }
 
-    public async Task<ModelProcessingResult> ProcessAsync(BuildingModel model, IFileStorage storage, CancellationToken ct)
+    public async Task<ModelProcessingResult> ProcessAsync(
+        BuildingModel model,
+        IFileStorage storage,
+        CancellationToken ct,
+        Func<string, int, Task>? onProgress = null)
     {
         var ext = model.FileExtension.ToLowerInvariant();
 
@@ -107,6 +111,8 @@ public class BlenderModelProcessor : IModelProcessor
         var originalPath = Path.Combine(workingDir, $"original{ext}");
         var convertedPath = Path.Combine(workingDir, $"converted.glb");
         var statsPath = Path.Combine(workingDir, "stats.json");
+        var progressPath = Path.Combine(workingDir, "progress.json");
+        if (File.Exists(progressPath)) File.Delete(progressPath);
 
         try
         {
@@ -123,7 +129,7 @@ public class BlenderModelProcessor : IModelProcessor
                 {
                     "--background", "--factory-startup",
                     "--python", BlenderConversionScriptPath,
-                    "--", originalPath, convertedPath, statsPath
+                    "--", originalPath, convertedPath, statsPath, progressPath
                 },
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -160,7 +166,31 @@ public class BlenderModelProcessor : IModelProcessor
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
+            var progressReporter = onProgress == null
+                ? Task.CompletedTask
+                : Task.Run(async () =>
+                {
+                    while (!process.HasExited && !ct.IsCancellationRequested)
+                    {
+                        try
+                        {
+                            if (File.Exists(progressPath))
+                            {
+                                using var doc = JsonDocument.Parse(File.ReadAllText(progressPath));
+                                var stage = doc.RootElement.TryGetProperty("stage", out var s) ? s.GetString() : null;
+                                var pct = doc.RootElement.TryGetProperty("progress", out var p) ? p.GetInt32() : 0;
+                                if (!string.IsNullOrWhiteSpace(stage))
+                                    await onProgress(stage, pct);
+                            }
+                        }
+                        catch { /* progress file may be mid-write; try again next tick */ }
+                        try { await Task.Delay(1200, ct); }
+                        catch (OperationCanceledException) { break; }
+                    }
+                });
+
             await process.WaitForExitAsync(ct);
+            try { await progressReporter; } catch (OperationCanceledException) { /* cancelled */ }
 
             var exitCode = process.ExitCode;
             var outText = stdout.ToString();

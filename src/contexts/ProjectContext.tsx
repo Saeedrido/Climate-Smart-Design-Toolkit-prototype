@@ -117,32 +117,41 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
       timestamp: new Date().toISOString(),
     })
     await refreshProjects()
-    // poll status briefly for async processing formats
+    // Poll async server-side processing long enough for remote hosts where
+    // Blender GLB conversion (plus cold-start) can take a minute or more.
     if (mapped.processingStatus && !['Completed', 'Failed'].includes(mapped.processingStatus)) {
       const poll = async () => {
-        for (let i = 0; i < 15; i++) {
-          await new Promise(r => setTimeout(r, 1500))
+        for (let i = 0; i < 180; i++) {
+          await new Promise(r => setTimeout(r, 2000))
           try {
             const status = await api.getModelStatus(mapped.id)
+            const isComplete = status.processingStatus === 'Completed'
+            const isFailed = status.processingStatus === 'Failed'
+            const base = (import.meta as any).env?.VITE_API_BASE ?? 'http://localhost:5179'
             const processedUrl = status.processedModelUrl
-              ? (status.processedModelUrl.startsWith('http') ? status.processedModelUrl : `${(import.meta as any).env?.VITE_API_BASE ?? 'http://localhost:5179'}${status.processedModelUrl}`)
+              ? (status.processedModelUrl.startsWith('http') ? status.processedModelUrl : `${base}${status.processedModelUrl}`)
               : undefined
             setModels(prev => prev.map(m => m.id === mapped.id ? {
               ...m,
               processingStatus: status.processingStatus,
+              processingStage: status.processingStage ?? m.processingStage,
+              processingProgress: status.processingProgress ?? m.processingProgress,
               processingError: status.processingError,
               processedModelUrl: processedUrl || m.processedModelUrl,
-              url: processedUrl || m.url,
-              format: status.processingStatus === 'Completed' && processedUrl ? 'GLB' : m.format,
+              // Only expose a renderable URL once the processed GLB exists.
+              url: isComplete && processedUrl ? processedUrl : '',
+              format: isComplete && processedUrl ? 'GLB' : m.format,
               originalUrl: mapped.originalUrl || m.originalFileUrl,
               originalFormat: mapped.originalFormat || m.format,
-              status: status.processingStatus === 'Completed' ? 'processed' : status.processingStatus === 'Failed' ? 'error' : 'processing',
+              status: isComplete ? 'processed' : isFailed ? 'error' : 'processing',
             } : m))
-            if (status.processingStatus === 'Completed' || status.processingStatus === 'Failed') {
+            if (isComplete || isFailed) {
               await refreshProjects()
               break
             }
-          } catch { break }
+          } catch {
+            // Transient network hiccup while a free host wakes up — keep polling.
+          }
         }
       }
       void poll()

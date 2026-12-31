@@ -3,11 +3,23 @@ import bpy, os, sys, json
 src = sys.argv[sys.argv.index('--') + 1]
 dst = sys.argv[sys.argv.index('--') + 2]
 stats_path = sys.argv[sys.argv.index('--') + 3]
+progress_path = sys.argv[sys.argv.index('--') + 4] if len(sys.argv) > sys.argv.index('--') + 4 else None
 
+
+def report(stage, pct):
+    """Emit a real, file-backed progress update for the API status poller."""
+    if not progress_path:
+        return
+    with open(progress_path, 'w') as f:
+        json.dump({'stage': stage, 'progress': pct}, f)
+
+
+report('Reading source geometry', 50)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
 # --- Import based on extension ---
 ext = os.path.splitext(src)[1].lower()
+report(f'Importing {ext.upper()} geometry', 58)
 if ext == '.fbx':
     bpy.ops.import_scene.fbx(filepath=src, global_scale=1.0, bake_space_transform=True, use_anim=False)
 elif ext == '.obj':
@@ -21,6 +33,8 @@ elif ext == '.ifc':
         raise RuntimeError(f'IFC import failed: {exc}')
 else:
     raise RuntimeError(f'Unsupported import format: {ext}')
+
+report('Preparing materials and surfaces', 72)
 
 # Some architectural FBX exports contain geometry with zero material definitions.
 # Blender's glTF exporter then emits an unshaded white model where walls, window
@@ -148,6 +162,7 @@ if bpy.context.selected_objects:
 # Draco compression is intentionally disabled: it requires the frontend to ship
 # matching Draco decoder files and has caused "GLTFLoader returned no result"
 # failures in some environments. Uncompressed GLB is larger but reliably loadable.
+report('Writing browser-ready GLB', 84)
 bpy.ops.export_scene.gltf(
     filepath=dst,
     export_format='GLB',
@@ -164,6 +179,7 @@ bpy.ops.export_scene.gltf(
 )
 
 # Re-import the exported GLB to verify its bounds (clear original scene first so mesh count isn't doubled)
+report('Verifying converted geometry', 92)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=dst)
 glb_min = mathutils.Vector((1e18, 1e18, 1e18))

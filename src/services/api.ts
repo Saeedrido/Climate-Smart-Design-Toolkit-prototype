@@ -83,7 +83,9 @@ export function mapApiModel(m: ApiModel): UploadedModel {
   const hasProcessedUrl = !!m.processedModelUrl
   const isProcessedComplete = m.processingStatus === 'Completed' && hasProcessedUrl
   const renderFormat = isProcessedComplete ? 'GLB' : (m.processedFormat || sourceExt).replace('.', '').toUpperCase()
-  const renderUrl = absoluteUrl(m.processedModelUrl || m.originalFileUrl) || ''
+  // Never point the viewer at the raw source file while server-side conversion
+  // is still running: the browser must wait for the real processed GLB.
+  const renderUrl = isProcessedComplete ? absoluteUrl(m.processedModelUrl) || '' : ''
   return {
     id: m.id,
     projectId: m.projectId,

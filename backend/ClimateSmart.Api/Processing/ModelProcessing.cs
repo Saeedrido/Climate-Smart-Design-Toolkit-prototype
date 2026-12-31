@@ -60,7 +60,27 @@ public class ModelProcessingWorker : BackgroundService
                 model.ProcessingProgress = 45;
                 await db.SaveChangesAsync(stoppingToken);
 
-                var result = await processor.ProcessAsync(model, storage, stoppingToken);
+                var result = await processor.ProcessAsync(model, storage, stoppingToken, async (stage, pct) =>
+                {
+                    // Progress updates arrive from Blender while conversion runs.
+                    // Use a fresh scope so we never share the worker's DbContext.
+                    try
+                    {
+                        using var progressScope = _scopeFactory.CreateScope();
+                        var progressDb = progressScope.ServiceProvider.GetRequiredService<AppDbContext>();
+                        var current = await progressDb.BuildingModels.FirstOrDefaultAsync(m => m.Id == modelId, stoppingToken);
+                        if (current != null && current.ProcessingStatus == "Processing")
+                        {
+                            current.ProcessingStage = stage;
+                            current.ProcessingProgress = Math.Clamp(pct, 10, 94);
+                            await progressDb.SaveChangesAsync(stoppingToken);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug(ex, "Could not persist intermediate progress for {ModelId}", modelId);
+                    }
+                });
 
                 model.ProcessedStorageKey = result.ProcessedStorageKey;
                 model.ProcessingStatus = result.Status;
@@ -123,5 +143,9 @@ public record ModelProcessingResult(
 
 public interface IModelProcessor
 {
-    Task<ModelProcessingResult> ProcessAsync(BuildingModel model, IFileStorage storage, CancellationToken ct);
+    Task<ModelProcessingResult> ProcessAsync(
+        BuildingModel model,
+        IFileStorage storage,
+        CancellationToken ct,
+        Func<string, int, Task>? onProgress = null);
 }

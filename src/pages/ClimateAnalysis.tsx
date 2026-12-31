@@ -553,8 +553,12 @@ export default function ClimateAnalysis() {
                 modelKind={modelKind}
                 modelUrl={attachedModel?.url ?? null}
                 modelFormat={attachedModel?.format ?? null}
-                fallbackModelUrl={attachedModel?.originalUrl ?? null}
-                fallbackModelFormat={attachedModel?.originalFormat ?? null}
+                modelPending={!!attachedModel && !!attachedModel.processingStatus && !['Completed', 'Failed'].includes(attachedModel.processingStatus)}
+                processingStage={attachedModel?.processingStage}
+                processingProgress={attachedModel?.processingProgress}
+                processingFileName={attachedModel?.name}
+                fallbackModelUrl={attachedModel?.status === 'processed' ? attachedModel.originalUrl : null}
+                fallbackModelFormat={attachedModel?.status === 'processed' ? attachedModel.originalFormat : null}
                 analysisResult={completed ? analysisResult : null}
                 timeOfDay={timeOfDay}
                 selectedSurfaceId={selectedSurfaceId}

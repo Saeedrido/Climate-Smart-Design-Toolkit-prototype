@@ -130,3 +130,17 @@
     animation: none !important;
   }
 }
+
+/* Architectural blueprint loading sweep */
+@keyframes bpScan {
+  0% { transform: translate(-55px, -45px); opacity: 0; }
+  20% { opacity: 0.85; }
+  80% { opacity: 0.85; }
+  100% { transform: translate(55px, 45px); opacity: 0; }
+}
+.bp-scan {
+  animation: bpScan 2.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-scan { animation: none; opacity: 0.3; }
+}

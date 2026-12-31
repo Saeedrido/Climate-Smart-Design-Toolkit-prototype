@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { ChevronLeft, File, Upload, Building2, Check } from 'lucide-react'
+import { ModelProcessingLoader } from '@/components/models/ModelProcessingLoader'
 import {
   WALL_MATERIALS,
   ROOF_MATERIALS,
@@ -137,6 +138,18 @@ export default function NewProject() {
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
+      {creating && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 backdrop-blur-sm p-6">
+          <div className="relative w-full max-w-lg h-[420px] rounded-xl overflow-hidden shadow-2xl border border-sky-200/20">
+            <ModelProcessingLoader
+              stage={selectedFile ? `Uploading ${selectedFile.name} to server…` : 'Creating project…'}
+              progress={selectedFile ? 18 : 35}
+              fileName={selectedFile?.name}
+              projectName={form.name}
+            />
+          </div>
+        </div>
+      )}
       <div className="flex items-center gap-2">
         <button
           onClick={() => navigate('/projects')}

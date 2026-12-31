@@ -27,6 +27,7 @@ import {
 } from '@/utils/building-model'
 import { FbxModelLoader } from './FbxModelLoader'
 import { GltfModelLoader } from './GltfModelLoader'
+import { ModelProcessingLoader } from './ModelProcessingLoader'
 import { modelDb } from '@/utils/indexedDb'
 import {
   ClimateMaterialController,
@@ -42,6 +43,11 @@ export interface BuildingViewerProps {
   modelKind?: ModelKind
   modelUrl?: string | null
   modelFormat?: string | null
+  /** True while the uploaded file is uploading/converting on the server. */
+  modelPending?: boolean
+  processingStage?: string | null
+  processingProgress?: number | null
+  processingFileName?: string | null
   /** Fallback when processed/render URL fails (e.g. original FBX). */
   fallbackModelUrl?: string | null
   fallbackModelFormat?: string | null
@@ -960,6 +966,10 @@ export function BuildingViewer({
   modelKind: explicitKind,
   modelUrl = null,
   modelFormat = null,
+  modelPending = false,
+  processingStage = null,
+  processingProgress = null,
+  processingFileName = null,
   fallbackModelUrl = null,
   fallbackModelFormat = null,
   analysisResult = null,
@@ -1268,6 +1278,9 @@ export function BuildingViewer({
     setResetSignal((s) => s + 1)
   }
 
+  const showModelLoader =
+    modelPending || !!(modelUrl && !uploadedModelReady && !modelLoadError && !webglContextLost)
+
   return (
     <div ref={containerRef} className={`relative w-full h-full bg-[#eaf0f5] overflow-hidden ${className}`}>
       <Canvas
@@ -1356,12 +1369,14 @@ export function BuildingViewer({
         )}
       </Canvas>
 
-      {/* WebGL context lost recovery overlay */}
-      {modelUrl && !uploadedModelReady && !modelLoadError && !webglContextLost && (
-        <div className="absolute top-3 left-3 z-20 bg-white/92 backdrop-blur border border-neutral-200 rounded-lg px-3 py-2 shadow-sm text-xs text-neutral-700">
-          <div className="font-medium text-navy-900">Loading uploaded model…</div>
-          <div className="text-[11px] text-neutral-500 mt-0.5">Parsing and framing the actual FBX/GLB model.</div>
-        </div>
+      {/* Architectural blueprint loading state — replaces any flat procedural
+          preview while the real model uploads, converts, or parses. */}
+      {showModelLoader && (
+        <ModelProcessingLoader
+          stage={processingStage || (modelUrl ? 'Loading GLB into 3D viewport…' : 'Uploading & converting model…')}
+          progress={processingProgress ?? (modelUrl ? undefined : 8)}
+          fileName={processingFileName || undefined}
+        />
       )}
       {modelStats && uploadedModelReady && (
         <>
@@ -1445,7 +1460,7 @@ export function BuildingViewer({
       )}
 
       {/* Viewer control toolbar */}
-      {showControls && (
+      {showControls && !showModelLoader && !modelLoadError && (
         <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
           <div className="pointer-events-auto flex items-center gap-1 bg-white/92 backdrop-blur border border-neutral-200 rounded-lg p-1 shadow-sm">
             {(['iso', 'front', 'side', 'top'] as CameraPreset[]).map((p) => (
